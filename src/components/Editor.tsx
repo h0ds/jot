@@ -8,6 +8,8 @@ import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import Typography from "@tiptap/extension-typography";
 import Underline from "@tiptap/extension-underline";
+import Image from "@tiptap/extension-image";
+import Link from "@tiptap/extension-link";
 import { Table } from "@tiptap/extension-table";
 import { TableRow } from "@tiptap/extension-table-row";
 import { TableCell } from "@tiptap/extension-table-cell";
@@ -34,6 +36,7 @@ import {
   Download,
   Copy,
   MessageSquare,
+  Sparkles,
 } from "lucide-react";
 import { useNoteStore } from "../store/useNoteStore";
 import { useRecordingStore } from "../store/useRecordingStore";
@@ -202,6 +205,17 @@ export default function Editor() {
       }),
       Highlight.configure({
         multicolor: true,
+      }),
+      Image.configure({
+        inline: true,
+        allowBase64: true,
+      }),
+      Link.configure({
+        openOnClick: false,
+        HTMLAttributes: {
+          target: "_blank",
+          rel: "noopener noreferrer",
+        },
       }),
       Placeholder.configure({ placeholder: "Start writing..." }),
       TaskList,
@@ -624,26 +638,8 @@ export default function Editor() {
             onClick={() => editor?.chain().focus().toggleCodeBlock().run()}
           />
 
-          {/* Right side — chat + summarize + record + delete */}
+          {/* Right side — record + summarize + chat + delete */}
           <div className="toolbar-right">
-            {hasApiKey && (
-              <>
-                <ToolbarButton
-                  icon={<MessageSquare size={15} />}
-                  active={showChatPanel}
-                  onClick={() => setShowChatPanel(!showChatPanel)}
-                  title="Chat with note"
-                />
-                <button
-                  className="summarize-btn"
-                  onClick={handleSummarize}
-                  disabled={isSummarizing || isRecording || isTranscribing}
-                  title={isSummarizing ? "Summarizing..." : "Summarize transcript with AI"}
-                >
-                  {isSummarizing ? "Summarizing..." : "Summarize"}
-                </button>
-              </>
-            )}
             <ToolbarButton
               icon={recordButton.icon}
               active={isRecording}
@@ -652,11 +648,28 @@ export default function Editor() {
               title={recordButton.title}
               className={isRecording ? "recording" : ""}
             />
+            {hasApiKey && (
+              <>
+                <ToolbarButton
+                  icon={<Sparkles size={15} />}
+                  onClick={handleSummarize}
+                  disabled={isSummarizing || isRecording || isTranscribing}
+                  title={isSummarizing ? "Summarizing..." : "Summarize transcript with AI"}
+                />
+                <ToolbarButton
+                  icon={<MessageSquare size={15} />}
+                  active={showChatPanel}
+                  onClick={() => setShowChatPanel(!showChatPanel)}
+                  title="Chat with note"
+                />
+              </>
+            )}
             <ToolbarButton
               icon={<Trash2 size={15} />}
               onClick={() => {
                 if (activeNoteId != null) deleteNote(activeNoteId);
               }}
+              title="Delete note"
             />
           </div>
         </div>

@@ -29,6 +29,12 @@ dependencies:
   '@tiptap/extension-highlight':
     specifier: ^3.19.0
     version: 3.19.0(@tiptap/core@3.19.0)
+  '@tiptap/extension-image':
+    specifier: ^3.19.0
+    version: 3.19.0(@tiptap/core@3.19.0)
+  '@tiptap/extension-link':
+    specifier: ^3.19.0
+    version: 3.19.0(@tiptap/core@3.19.0)(@tiptap/pm@3.19.0)
   '@tiptap/extension-placeholder':
     specifier: ^3.19.0
     version: 3.19.0(@tiptap/extensions@3.19.0)
@@ -1182,6 +1188,14 @@ packages:
     dependencies:
       '@tiptap/core': 3.19.0(@tiptap/pm@3.19.0)
       '@tiptap/pm': 3.19.0
+    dev: false
+
+  /@tiptap/extension-image@3.19.0(@tiptap/core@3.19.0):
+    resolution: {integrity: sha512-/rGl8nBziBPVJJ/9639eQWFDKcI3RQsDM3s+cqYQMFQfMqc7sQB9h4o4sHCBpmKxk3Y0FV/0NjnjLbBVm8OKdQ==}
+    peerDependencies:
+      '@tiptap/core': ^3.19.0
+    dependencies:
+      '@tiptap/core': 3.19.0(@tiptap/pm@3.19.0)
     dev: false
 
   /@tiptap/extension-italic@3.19.0(@tiptap/core@3.19.0):

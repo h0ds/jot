@@ -773,6 +773,28 @@ body {
     cursor: pointer;
 }
 
+/* Images */
+.tiptap img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 8px;
+    margin: 12px 0;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+/* Links */
+.tiptap a {
+    color: var(--jot-primary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(253, 50, 0, 0.3);
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tiptap a:hover {
+    border-bottom-color: var(--jot-primary);
+    background: rgba(253, 50, 0, 0.05);
+}
+
 .tiptap mark {
     background: var(--jot-highlight);
     border-radius: 2px;
