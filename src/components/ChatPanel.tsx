@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Send, X, Loader2, Sparkles } from "lucide-react";
+import { Send, X, Sparkles, Minimize2 } from "lucide-react";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { chatWithNote } from "../lib/ai/chat";
 
@@ -19,6 +19,7 @@ export default function ChatPanel({ noteContent, onClose, onUpdateNote }: ChatPa
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -106,86 +107,111 @@ export default function ChatPanel({ noteContent, onClose, onUpdateNote }: ChatPa
   };
 
   return (
-    <div className="flex flex-col h-full bg-white border-l border-gray-200">
+    <div className={`chat-panel-floating ${isMinimized ? "minimized" : ""}`}>
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
+      <div className="chat-panel-header">
         <div className="flex items-center gap-2">
-          <Sparkles size={18} className="text-orange-500" />
-          <h2 className="text-sm font-semibold text-gray-900">Chat with Note</h2>
+          <div className="chat-panel-icon">
+            <Sparkles size={16} />
+          </div>
+          <div>
+            <h3 className="chat-panel-title">Chat with Jot</h3>
+            <p className="chat-panel-subtitle">Ask questions about this note</p>
+          </div>
         </div>
-        <button
-          onClick={onClose}
-          className="p-1 rounded hover:bg-gray-100 transition-colors"
-          aria-label="Close chat"
-        >
-          <X size={18} className="text-gray-500" />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => setIsMinimized(!isMinimized)}
+            className="chat-panel-btn"
+            aria-label="Minimize"
+          >
+            <Minimize2 size={16} />
+          </button>
+          <button
+            onClick={onClose}
+            className="chat-panel-btn"
+            aria-label="Close chat"
+          >
+            <X size={16} />
+          </button>
+        </div>
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-        {messages.length === 0 ? (
-          <div className="text-center text-gray-500 text-sm py-8">
-            <Sparkles size={32} className="mx-auto mb-3 text-gray-300" />
-            <p className="font-medium mb-1">Ask questions about this note</p>
-            <p className="text-xs text-gray-400">
-              Examples: "What were the key decisions?" or "Add action items to the note"
-            </p>
-          </div>
-        ) : (
-          messages.map((msg, idx) => (
-            <div
-              key={idx}
-              className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
-            >
-              <div
-                className={`max-w-[80%] rounded-lg px-3 py-2 text-sm ${
-                  msg.role === "user"
-                    ? "bg-orange-500 text-white"
-                    : "bg-gray-100 text-gray-900"
-                }`}
-              >
-                <p className="whitespace-pre-wrap">{msg.content}</p>
+      {!isMinimized && (
+        <>
+          <div className="chat-panel-messages">
+            {messages.length === 0 ? (
+              <div className="chat-panel-empty">
+                <div className="chat-panel-empty-icon">
+                  <Sparkles size={24} />
+                </div>
+                <p className="chat-panel-empty-title">Start a conversation</p>
+                <p className="chat-panel-empty-subtitle">
+                  Try: "What were the key decisions?" or "Add action items"
+                </p>
               </div>
-            </div>
-          ))
-        )}
-        {isLoading && (
-          <div className="flex justify-start">
-            <div className="bg-gray-100 rounded-lg px-3 py-2">
-              <Loader2 size={16} className="animate-spin text-gray-500" />
-            </div>
+            ) : (
+              messages.map((msg, idx) => (
+                <div
+                  key={idx}
+                  className={`chat-message ${msg.role === "user" ? "user" : "assistant"}`}
+                >
+                  {msg.role === "assistant" && (
+                    <div className="chat-message-avatar">
+                      <Sparkles size={12} />
+                    </div>
+                  )}
+                  <div className="chat-message-bubble">
+                    {msg.role === "assistant" && (
+                      <div className="chat-message-name">Jot</div>
+                    )}
+                    <p className="chat-message-content">{msg.content}</p>
+                  </div>
+                </div>
+              ))
+            )}
+            {isLoading && (
+              <div className="chat-message assistant">
+                <div className="chat-message-avatar">
+                  <Sparkles size={12} />
+                </div>
+                <div className="chat-message-bubble">
+                  <div className="chat-message-name">Jot</div>
+                  <div className="chat-typing-indicator">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                  </div>
+                </div>
+              </div>
+            )}
+            <div ref={messagesEndRef} />
           </div>
-        )}
-        <div ref={messagesEndRef} />
-      </div>
 
-      {/* Input */}
-      <div className="border-t border-gray-200 px-4 py-3">
-        <div className="flex gap-2">
-          <textarea
-            ref={inputRef}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Ask a question or request changes..."
-            className="flex-1 resize-none rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent"
-            rows={2}
-            disabled={isLoading}
-          />
-          <button
-            onClick={handleSend}
-            disabled={!input.trim() || isLoading}
-            className="self-end px-3 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            aria-label="Send message"
-          >
-            <Send size={18} />
-          </button>
-        </div>
-        <p className="text-xs text-gray-400 mt-2">
-          Press Enter to send, Shift+Enter for new line
-        </p>
-      </div>
+          {/* Input */}
+          <div className="chat-panel-input">
+            <textarea
+              ref={inputRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Ask a question or request changes..."
+              className="chat-panel-textarea"
+              rows={1}
+              disabled={isLoading}
+            />
+            <button
+              onClick={handleSend}
+              disabled={!input.trim() || isLoading}
+              className="chat-panel-send"
+              aria-label="Send message"
+            >
+              <Send size={18} />
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }
