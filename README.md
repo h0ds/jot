@@ -2,11 +2,11 @@
 
 **An open-source, privacy-first AI meeting notepad for macOS**
 
-Jot is a free alternative to tools like [Granola](https://granola.ai) that keeps your meeting transcripts local and gives you full control over your data.
+Keep your meeting transcripts local with AI-powered summaries. No account required.
 
 ![Jot Screenshot](https://via.placeholder.com/800x500/FFF/333?text=Jot+Screenshot)
 
-> **Why Jot?** Unlike cloud-based tools, Jot runs Whisper transcription locally on your Mac. No account required, no subscriptions, no data leaving your machine (except optional AI summaries). See our [comparison with Granola](GRANOLA_COMPARISON.md) for details.
+> **Why Jot?** Unlike cloud-based tools, Jot runs Whisper transcription locally on your Mac. No account required, no subscriptions, no data leaving your machine (except optional AI summaries).
 
 ## Features
 
@@ -217,27 +217,16 @@ cd src-tauri && cargo check
 
 ## Roadmap
 
-### Next 3 Months (High Priority)
-- [ ] Chat with transcript (RAG-based Q&A like Granola)
+- [ ] Chat with note (AI Q&A about meeting content)
 - [ ] Custom meeting templates (1-on-1s, user interviews, etc.)
 - [ ] Export to Markdown/PDF
-- [ ] Public link sharing (optional cloud service)
-
-### 3-6 Months (Medium Priority)
-- [ ] Slack integration (post notes to channels)
-- [ ] Notion integration (export to pages)
-- [ ] Post-meeting AI actions (generate follow-up emails, etc.)
-- [ ] Full-text search with highlighting
-
-### 6+ Months (Low Priority)
 - [ ] HTML import parsing (preserve rich formatting)
 - [ ] Drag & drop file import
+- [ ] Full-text search with highlighting
 - [ ] Light/dark mode toggle
 - [ ] Windows/Linux support (requires alternative to ScreenCaptureKit)
 - [ ] iOS app for phone calls
 - [ ] AppleScript integration for direct Notes.app access
-
-See [GRANOLA_COMPARISON.md](GRANOLA_COMPARISON.md) for competitive analysis.
 
 ## Contributing
 
