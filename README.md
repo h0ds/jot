@@ -144,10 +144,10 @@ pnpm tauri build
 
 Jot supports multiple AI providers for summaries and chat. Choose your preferred provider in Settings:
 
-- **OpenAI** - GPT-4o-mini (default), GPT-4o, GPT-4-turbo
-- **Anthropic** - Claude 3.5 Sonnet, Claude 3.5 Haiku, Claude 3 Opus
-- **DeepSeek** - DeepSeek Chat, DeepSeek Reasoner
-- **Moonshot** - Moonshot v1 8k, 32k, 128k (Kimi models)
+- **OpenAI** - GPT-5.2, GPT-5-mini (default), GPT-5-nano
+- **Anthropic** - Claude 4.6 Opus, Claude 4.5 Sonnet (default), Claude 4.5 Haiku
+- **DeepSeek** - DeepSeek Chat (default), DeepSeek Reasoner
+- **Moonshot** - Kimi k2.5
 
 Your API key is stored locally in SQLite and only sent to your chosen provider. No data is shared with other providers.
 
