@@ -33,6 +33,7 @@ import {
   Loader2,
   Download,
   Copy,
+  MessageSquare,
 } from "lucide-react";
 import { useNoteStore } from "../store/useNoteStore";
 import { useRecordingStore } from "../store/useRecordingStore";
@@ -40,6 +41,7 @@ import { useSettingsStore } from "../store/useSettingsStore";
 import { summarizeTranscript, summarizeTranscriptTwoPass } from "../lib/openai";
 
 const RecordingOptions = lazy(() => import("./RecordingOptions"));
+const ChatPanel = lazy(() => import("./ChatPanel"));
 
 /** Parse a timestamp string */
 function parseTimestamp(ts: string): Date {
@@ -141,6 +143,7 @@ export default function Editor() {
   const [showColorPalette, setShowColorPalette] = useState(false);
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [summarizeError, setSummarizeError] = useState<string | null>(null);
+  const [showChatPanel, setShowChatPanel] = useState(false);
 
   const highlightButtonRef = useRef<HTMLDivElement>(null);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -495,6 +498,19 @@ export default function Editor() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [showColorPalette]);
 
+  // Handle chat panel note updates
+  const handleChatNoteUpdate = useCallback((newContent: string) => {
+    if (!activeNote || !editor) return;
+    
+    // Parse the new content and update the editor
+    try {
+      const contentJson = JSON.parse(newContent);
+      editor.commands.setContent(contentJson);
+    } catch (error) {
+      console.error("Failed to update note from chat:", error);
+    }
+  }, [activeNote, editor]);
+
   if (activeNoteId == null) {
     return (
       <div className="editor-area">
@@ -507,9 +523,11 @@ export default function Editor() {
   }
 
   return (
-    <div className="editor-area">
-      {/* Titlebar with integrated toolbar */}
-      <div className="editor-titlebar" data-tauri-drag-region>
+    <div className="editor-area" style={{ display: "flex", flexDirection: "row", overflow: "hidden" }}>
+      {/* Main editor section */}
+      <div className="editor" style={{ flex: showChatPanel ? 2 : 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+        {/* Titlebar with integrated toolbar */}
+        <div className="editor-titlebar" data-tauri-drag-region>
         <div className="editor-toolbar">
           <ToolbarButton
             icon={<Undo size={15} />}
@@ -601,17 +619,25 @@ export default function Editor() {
             onClick={() => editor?.chain().focus().toggleCodeBlock().run()}
           />
 
-          {/* Right side — summarize + record + delete */}
+          {/* Right side — chat + summarize + record + delete */}
           <div className="toolbar-right">
             {openaiApiKey && (
-              <button
-                className="summarize-btn"
-                onClick={handleSummarize}
-                disabled={isSummarizing || isRecording || isTranscribing}
-                title={isSummarizing ? "Summarizing..." : "Summarize transcript with AI"}
-              >
-                {isSummarizing ? "Summarizing..." : "Summarize"}
-              </button>
+              <>
+                <ToolbarButton
+                  icon={<MessageSquare size={15} />}
+                  active={showChatPanel}
+                  onClick={() => setShowChatPanel(!showChatPanel)}
+                  title="Chat with note"
+                />
+                <button
+                  className="summarize-btn"
+                  onClick={handleSummarize}
+                  disabled={isSummarizing || isRecording || isTranscribing}
+                  title={isSummarizing ? "Summarizing..." : "Summarize transcript with AI"}
+                >
+                  {isSummarizing ? "Summarizing..." : "Summarize"}
+                </button>
+              </>
             )}
             <ToolbarButton
               icon={recordButton.icon}
@@ -767,6 +793,20 @@ export default function Editor() {
             onStartRecording={handleStartRecording}
           />
         </Suspense>
+      )}
+      </div>
+
+      {/* Chat Panel */}
+      {showChatPanel && activeNote && (
+        <div style={{ width: "400px", flexShrink: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+          <Suspense fallback={<div style={{ padding: "20px", textAlign: "center" }}>Loading chat...</div>}>
+            <ChatPanel
+              noteContent={activeNote.content}
+              onClose={() => setShowChatPanel(false)}
+              onUpdateNote={handleChatNoteUpdate}
+            />
+          </Suspense>
+        </div>
       )}
     </div>
   );

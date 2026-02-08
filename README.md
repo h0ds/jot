@@ -12,6 +12,7 @@ Keep your meeting transcripts local with AI-powered summaries. No account requir
 
 - **Apple Notes-Inspired UI** - Clean, minimal interface with sidebar navigation and rich text editing
 - **Live Transcription** - Real-time speech-to-text during meetings using Whisper AI (**runs locally, no cloud required**)
+- **Chat with Note** - Ask questions about your notes or request AI to add/modify content
 - **Privacy-First** - All transcription happens on your Mac, no account/signup needed, SQLite database you control
 - **Dual Audio Recording** - Capture both system audio and microphone simultaneously via macOS ScreenCaptureKit
 - **AI Summaries** - Generate intelligent meeting summaries with 8 contextual prompts (action items, key decisions, Q&A, etc.)

@@ -41,15 +41,15 @@ export default function ImportModal({ onClose }: ImportModalProps) {
       let successCount = 0;
 
       for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        setImportStatus(`Importing ${i + 1}/${files.length}: ${file.name || "file"}...`);
+        const filePath = files[i];
+        const fileName = filePath.split("/").pop() || "Untitled";
+        setImportStatus(`Importing ${i + 1}/${files.length}: ${fileName}...`);
 
         try {
           // Read file content
-          const content = await readTextFile(file.path);
+          const content = await readTextFile(filePath);
 
           // Extract title from filename (remove extension)
-          const fileName = file.name || "Untitled";
           const title = fileName.replace(/\.(txt|md|html|rtf)$/i, "");
 
           // Create note with content
@@ -89,7 +89,7 @@ export default function ImportModal({ onClose }: ImportModalProps) {
             successCount++;
           }
         } catch (err) {
-          console.error(`Failed to import ${file.name}:`, err);
+          console.error(`Failed to import ${fileName}:`, err);
         }
       }
 
