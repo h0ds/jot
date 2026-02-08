@@ -38,7 +38,7 @@ import {
 import { useNoteStore } from "../store/useNoteStore";
 import { useRecordingStore } from "../store/useRecordingStore";
 import { useSettingsStore } from "../store/useSettingsStore";
-import { summarizeTranscript, summarizeTranscriptTwoPass } from "../lib/openai";
+import { summarizeTranscript, summarizeTranscriptTwoPass } from "../lib/ai/summarize";
 
 const RecordingOptions = lazy(() => import("./RecordingOptions"));
 const ChatPanel = lazy(() => import("./ChatPanel"));
@@ -137,7 +137,9 @@ export default function Editor() {
     clearRecordingError,
   } = useRecordingStore();
 
-  const openaiApiKey = useSettingsStore((s) => s.openaiApiKey);
+  const aiProvider = useSettingsStore((s) => s.aiProvider);
+  const getCurrentApiKey = useSettingsStore((s) => s.getCurrentApiKey);
+  const hasApiKey = !!getCurrentApiKey();
 
   const [showRecordingOptions, setShowRecordingOptions] = useState(false);
   const [showColorPalette, setShowColorPalette] = useState(false);
@@ -360,7 +362,8 @@ export default function Editor() {
 
   /** Handle summarize button click */
   const handleSummarize = async () => {
-    if (!editor || !openaiApiKey) return;
+    const apiKey = getCurrentApiKey();
+    if (!editor || !apiKey) return;
     
     setSummarizeError(null);
     
@@ -379,12 +382,14 @@ export default function Editor() {
       
       const result = useTwoPass
         ? await summarizeTranscriptTwoPass({
-            apiKey: openaiApiKey,
+            provider: aiProvider,
+            apiKey,
             transcript,
             meetingType: "auto",
           })
         : await summarizeTranscript({
-            apiKey: openaiApiKey,
+            provider: aiProvider,
+            apiKey,
             transcript,
             meetingType: "auto",
           });
@@ -621,7 +626,7 @@ export default function Editor() {
 
           {/* Right side — chat + summarize + record + delete */}
           <div className="toolbar-right">
-            {openaiApiKey && (
+            {hasApiKey && (
               <>
                 <ToolbarButton
                   icon={<MessageSquare size={15} />}

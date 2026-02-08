@@ -1,7 +1,9 @@
-// OpenAI API integration for meeting summarization
-// Uses GPT-4o-mini for cost-effective summarization
+import type { AIProvider } from "./types";
+import { complete } from "./client";
+import { getProvider } from "./providers";
 
 export interface SummarizeOptions {
+  provider: AIProvider;
   apiKey: string;
   transcript: string;
   meetingType?: MeetingType;
@@ -15,7 +17,7 @@ export interface SummarizeResult {
   nextSteps?: string[];
 }
 
-export type MeetingType = 
+export type MeetingType =
   | "auto"
   | "standup"
   | "planning"
@@ -25,12 +27,8 @@ export type MeetingType =
   | "client"
   | "general";
 
-const OPENAI_API_URL = "https://api.openai.com/v1/chat/completions";
-const MODEL = "gpt-4o-mini";
-
 /** 
  * Contextual prompts optimized for different meeting types.
- * Inspired by Granola.ai's intelligent summarization approach.
  */
 const MEETING_PROMPTS: Record<MeetingType, string> = {
   auto: `Analyze this meeting transcript and intelligently determine its type and purpose. Provide:
@@ -185,7 +183,7 @@ Format as JSON:
  */
 function detectMeetingType(transcript: string): MeetingType {
   const lower = transcript.toLowerCase();
-  
+
   // Standup patterns
   if (
     (lower.includes("yesterday") || lower.includes("today") || lower.includes("tomorrow")) &&
@@ -193,7 +191,7 @@ function detectMeetingType(transcript: string): MeetingType {
   ) {
     return "standup";
   }
-  
+
   // Planning patterns
   if (
     (lower.includes("roadmap") || lower.includes("timeline") || lower.includes("milestone")) &&
@@ -201,7 +199,7 @@ function detectMeetingType(transcript: string): MeetingType {
   ) {
     return "planning";
   }
-  
+
   // Brainstorming patterns
   if (
     (lower.includes("idea") || lower.includes("brainstorm") || lower.includes("think about")) &&
@@ -209,7 +207,7 @@ function detectMeetingType(transcript: string): MeetingType {
   ) {
     return "brainstorm";
   }
-  
+
   // Review patterns
   if (
     (lower.includes("retrospective") || lower.includes("went well") || lower.includes("improve")) &&
@@ -217,7 +215,7 @@ function detectMeetingType(transcript: string): MeetingType {
   ) {
     return "review";
   }
-  
+
   // One-on-one patterns
   if (
     (lower.includes("career") || lower.includes("growth") || lower.includes("feedback")) &&
@@ -225,25 +223,26 @@ function detectMeetingType(transcript: string): MeetingType {
   ) {
     return "one-on-one";
   }
-  
+
   // Client patterns
   if (
-    lower.includes("client") || lower.includes("customer") ||
+    lower.includes("client") ||
+    lower.includes("customer") ||
     (lower.includes("requirement") && lower.includes("deliverable"))
   ) {
     return "client";
   }
-  
+
   return "general";
 }
 
 export async function summarizeTranscript(
   options: SummarizeOptions
 ): Promise<SummarizeResult> {
-  const { apiKey, transcript, meetingType = "auto" } = options;
+  const { provider, apiKey, transcript, meetingType = "auto" } = options;
 
   if (!apiKey) {
-    throw new Error("OpenAI API key is required");
+    throw new Error("API key is required");
   }
 
   if (!transcript || transcript.trim().length === 0) {
@@ -254,53 +253,39 @@ export async function summarizeTranscript(
   const detectedType = meetingType === "auto" ? detectMeetingType(transcript) : meetingType;
   const prompt = MEETING_PROMPTS[detectedType];
 
+  const config = getProvider(provider);
+  if (!config) {
+    throw new Error(`Unknown provider: ${provider}`);
+  }
+
   try {
-    const response = await fetch(OPENAI_API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [
-          {
-            role: "system",
-            content:
-              "You are an expert meeting assistant that creates clear, actionable summaries. Always return valid JSON with all required fields.",
-          },
-          {
-            role: "user",
-            content: `${prompt}\n\nTranscript:\n${transcript}`,
-          },
-        ],
-        temperature: 0.3,
-        response_format: { type: "json_object" },
-      }),
+    const response = await complete(provider, apiKey, {
+      model: config.defaultModel,
+      messages: [
+        {
+          role: "system",
+          content:
+            "You are an expert meeting assistant that creates clear, actionable summaries. Always return valid JSON with all required fields.",
+        },
+        {
+          role: "user",
+          content: `${prompt}\n\nTranscript:\n${transcript}`,
+        },
+      ],
+      temperature: 0.3,
+      responseFormat: "json",
     });
-
-    if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`OpenAI API error: ${response.status} - ${error}`);
-    }
-
-    const data = await response.json();
-    const content = data.choices?.[0]?.message?.content;
-
-    if (!content) {
-      throw new Error("No response from OpenAI");
-    }
 
     let result: Partial<SummarizeResult>;
     try {
-      result = JSON.parse(content);
+      result = JSON.parse(response.content);
     } catch (parseError) {
-      console.error("Failed to parse OpenAI response:", content);
-      throw new Error("Invalid JSON response from OpenAI");
+      console.error("Failed to parse AI response:", response.content);
+      throw new Error("Invalid JSON response from AI");
     }
 
     // Validate and provide defaults for missing fields
-    if (!result.summary || typeof result.summary !== 'string') {
+    if (!result.summary || typeof result.summary !== "string") {
       throw new Error("Invalid response format: missing or invalid summary");
     }
 
@@ -324,112 +309,18 @@ export async function summarizeTranscript(
  * then refines it for clarity and actionability.
  * Use this for longer/complex meetings.
  */
-/**
- * Chat with note - Q&A about note content and ability to modify the note
- */
-export interface ChatOptions {
-  apiKey: string;
-  noteContent: string; // Plain text extracted from Tiptap JSON
-  conversationHistory: Array<{ role: "user" | "assistant"; content: string }>;
-  userMessage: string;
-}
-
-export interface ChatResponse {
-  message: string;
-  noteUpdate?: string; // If the AI suggests updating the note, this contains new Tiptap JSON
-}
-
-export async function chatWithNote(options: ChatOptions): Promise<ChatResponse> {
-  const { apiKey, noteContent, conversationHistory, userMessage } = options;
-
-  if (!apiKey) {
-    throw new Error("OpenAI API key is required");
-  }
-
-  // Check if user is requesting a note modification
-  const isModificationRequest = 
-    userMessage.toLowerCase().includes("add ") ||
-    userMessage.toLowerCase().includes("update ") ||
-    userMessage.toLowerCase().includes("change ") ||
-    userMessage.toLowerCase().includes("modify ") ||
-    userMessage.toLowerCase().includes("insert ") ||
-    userMessage.toLowerCase().includes("append ") ||
-    userMessage.toLowerCase().includes("write ");
-
-  const systemPrompt = isModificationRequest
-    ? `You are a helpful assistant that can answer questions about meeting notes AND modify them when requested.
-
-The user can ask you to add, update, or change content in their note. When they do:
-1. Acknowledge what you're adding/changing
-2. Return the modification in your response
-
-Current note content:
-${noteContent}
-
-When modifying the note, be concise and match the existing style.`
-    : `You are a helpful assistant that answers questions about meeting notes.
-
-Current note content:
-${noteContent}
-
-Answer questions based on the note content. Be concise and specific.`;
-
-  try {
-    const messages = [
-      { role: "system" as const, content: systemPrompt },
-      ...conversationHistory.map(msg => ({
-        role: msg.role as "user" | "assistant",
-        content: msg.content,
-      })),
-      { role: "user" as const, content: userMessage },
-    ];
-
-    const response = await fetch(OPENAI_API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        messages,
-        temperature: 0.7,
-        max_tokens: 500,
-      }),
-    });
-
-    if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`OpenAI API error: ${response.status} - ${error}`);
-    }
-
-    const data = await response.json();
-    const assistantMessage = data.choices?.[0]?.message?.content;
-
-    if (!assistantMessage) {
-      throw new Error("No response from OpenAI");
-    }
-
-    return {
-      message: assistantMessage,
-      // Note: noteUpdate would require more sophisticated parsing
-      // For MVP, we'll just return the message and let users manually update
-    };
-  } catch (error) {
-    if (error instanceof Error) {
-      throw error;
-    }
-    throw new Error("Failed to chat with note");
-  }
-}
-
 export async function summarizeTranscriptTwoPass(
   options: SummarizeOptions
 ): Promise<SummarizeResult> {
-  const { apiKey, transcript, meetingType = "auto" } = options;
+  const { provider, apiKey, transcript, meetingType = "auto" } = options;
 
   // First pass: detailed analysis
-  const firstPass = await summarizeTranscript({ apiKey, transcript, meetingType });
+  const firstPass = await summarizeTranscript({ provider, apiKey, transcript, meetingType });
+
+  const config = getProvider(provider);
+  if (!config) {
+    throw new Error(`Unknown provider: ${provider}`);
+  }
 
   // Second pass: refinement
   const refinementPrompt = `Review and refine this meeting summary for maximum clarity and actionability:
@@ -455,43 +346,23 @@ Refine this by:
 Return the same JSON structure with improved content.`;
 
   try {
-    const response = await fetch(OPENAI_API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [
-          {
-            role: "system",
-            content: "You are an expert editor refining meeting summaries for clarity.",
-          },
-          {
-            role: "user",
-            content: refinementPrompt,
-          },
-        ],
-        temperature: 0.2,
-        response_format: { type: "json_object" },
-      }),
+    const response = await complete(provider, apiKey, {
+      model: config.defaultModel,
+      messages: [
+        {
+          role: "system",
+          content: "You are an expert editor refining meeting summaries for clarity.",
+        },
+        {
+          role: "user",
+          content: refinementPrompt,
+        },
+      ],
+      temperature: 0.2,
+      responseFormat: "json",
     });
 
-    if (!response.ok) {
-      // If refinement fails, return first pass
-      console.warn("Refinement pass failed, returning first pass");
-      return firstPass;
-    }
-
-    const data = await response.json();
-    const content = data.choices?.[0]?.message?.content;
-
-    if (!content) {
-      return firstPass;
-    }
-
-    const refined = JSON.parse(content) as SummarizeResult;
+    const refined = JSON.parse(response.content) as SummarizeResult;
 
     return {
       summary: refined.summary || firstPass.summary,

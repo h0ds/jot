@@ -29,7 +29,7 @@ Keep your meeting transcripts local with AI-powered summaries. No account requir
 - **Backend**: Tauri v2 (Rust 1.93) with macOS ScreenCaptureKit
 - **Database**: SQLite via tauri-plugin-sql
 - **Transcription**: Whisper (whisper-rs, runs locally)
-- **AI**: OpenAI GPT-4o-mini (requires API key)
+- **AI**: Multi-provider support (OpenAI, Anthropic, DeepSeek)
 - **State**: Zustand
 
 ## Installation
@@ -96,10 +96,13 @@ pnpm tauri build
    - Click "Download Model"
    - Wait for download to complete
 
-3. **Add OpenAI API Key** (for AI summaries)
-   - Get key from https://platform.openai.com/api-keys
-   - Paste into Settings > OpenAI API Key
-   - Click "Save Settings"
+3. **Add AI API Key** (for summaries and chat)
+   - Choose your preferred provider in Settings:
+     - **OpenAI** - Get key from https://platform.openai.com/api-keys
+     - **Anthropic** - Get key from https://console.anthropic.com/settings/keys
+     - **DeepSeek** - Get key from https://platform.deepseek.com/api_keys
+   - Paste key into Settings
+   - Your key is stored locally and only sent to your chosen provider
 
 ### Recording a Meeting
 
@@ -136,6 +139,29 @@ pnpm tauri build
 - **Whisper Models**: `~/Library/Application Support/com.jot.app/models/`
 - **Audio Recordings**: `~/Library/Application Support/com.jot.app/recordings/` (if "Keep Audio" enabled)
 
+## AI Providers
+
+Jot supports multiple AI providers for summaries and chat. Choose your preferred provider in Settings:
+
+- **OpenAI** - GPT-4o-mini (default), GPT-4o, GPT-4-turbo
+- **Anthropic** - Claude 3.5 Sonnet, Claude 3.5 Haiku, Claude 3 Opus
+- **DeepSeek** - DeepSeek Chat, DeepSeek Reasoner
+
+Your API key is stored locally in SQLite and only sent to your chosen provider. No data is shared with other providers.
+
+### Getting API Keys
+
+- **OpenAI**: https://platform.openai.com/api-keys
+- **Anthropic**: https://console.anthropic.com/settings/keys
+- **DeepSeek**: https://platform.deepseek.com/api_keys
+
+### Switching Providers
+
+1. Open Settings (⚙️ in sidebar)
+2. Click your preferred provider logo (OpenAI / Anthropic / DeepSeek)
+3. Enter your API key for that provider
+4. Use "Summarize" or "Chat with Note" - requests go to your selected provider
+
 ## Troubleshooting
 
 ### "Model not downloaded" error
@@ -167,7 +193,13 @@ jot/
 ├── src/                        # React frontend
 │   ├── components/             # UI components (Sidebar, Editor, Settings, etc.)
 │   ├── store/                  # Zustand stores (notes, recording, settings)
-│   ├── lib/                    # OpenAI integration
+│   ├── lib/
+│   │   └── ai/                 # Multi-provider AI integration
+│   │       ├── types.ts        # Shared AI types
+│   │       ├── providers.ts    # Provider registry (OpenAI, Anthropic, DeepSeek)
+│   │       ├── client.ts       # Universal API client
+│   │       ├── summarize.ts    # Meeting summarization
+│   │       └── chat.ts         # Chat with note
 │   └── index.css               # Design system (CSS variables)
 ├── src-tauri/                  # Rust backend
 │   ├── src/
@@ -218,7 +250,8 @@ cd src-tauri && cargo check
 
 ## Roadmap
 
-- [ ] Chat with note (AI Q&A about meeting content)
+- [x] Chat with note (AI Q&A about meeting content)
+- [x] Multi-provider AI support (OpenAI, Anthropic, DeepSeek)
 - [ ] Custom meeting templates (1-on-1s, user interviews, etc.)
 - [ ] Export to Markdown/PDF
 - [ ] HTML import parsing (preserve rich formatting)
