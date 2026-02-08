@@ -3,7 +3,6 @@ import Sidebar from "./components/Sidebar";
 import Editor from "./components/Editor";
 import { useNoteStore } from "./store/useNoteStore";
 import { useSettingsStore } from "./store/useSettingsStore";
-import { useRecordingStore } from "./store/useRecordingStore";
 
 export default function App() {
   const init = useNoteStore((s) => s.init);
@@ -40,7 +39,6 @@ export default function App() {
         
         if (!isInputField) {
           e.preventDefault();
-          const recordingStore = useRecordingStore.getState();
           
           // Trigger the recording toggle event
           window.dispatchEvent(new CustomEvent("toggle-recording"));
