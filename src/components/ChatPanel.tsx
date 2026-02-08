@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from "react";
-import { Send, X, Sparkles, Minimize2 } from "lucide-react";
+import { Send, X, Minimize2 } from "lucide-react";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { chatWithNote } from "../lib/ai/chat";
+import jotLogo from "../assets/jot.png";
 
 interface Message {
   role: "user" | "assistant";
@@ -58,7 +59,22 @@ export default function ChatPanel({ noteContent, onClose, onUpdateNote }: ChatPa
 
     const apiKey = getCurrentApiKey();
     if (!apiKey) {
-      alert("Please add your API key in Settings first.");
+      const providerNames: Record<string, string> = {
+        openai: "OpenAI",
+        anthropic: "Anthropic",
+        deepseek: "DeepSeek",
+        moonshot: "Moonshot",
+      };
+      const providerName = providerNames[aiProvider] || aiProvider;
+      setMessages((prev) => [
+        ...prev,
+        { role: "user", content: input.trim() },
+        {
+          role: "assistant",
+          content: `Please add your ${providerName} API key in Settings first. Click the gear icon in the sidebar to configure your API key.`,
+        },
+      ]);
+      setInput("");
       return;
     }
 
@@ -89,10 +105,19 @@ export default function ChatPanel({ noteContent, onClose, onUpdateNote }: ChatPa
       }
     } catch (error) {
       console.error("Chat error:", error);
-      const errorMsg = error instanceof Error ? error.message : "Failed to get response";
+      let errorMsg = "Failed to get response. Please check your API key and try again.";
+      if (error instanceof Error) {
+        if (error.message.includes("401")) {
+          errorMsg = "Invalid API key. Please check your API key in Settings and make sure it's correct for the selected provider.";
+        } else if (error.message.includes("429")) {
+          errorMsg = "Rate limit exceeded. Please wait a moment and try again.";
+        } else if (error.message.includes("500") || error.message.includes("503")) {
+          errorMsg = "The AI service is temporarily unavailable. Please try again in a moment.";
+        }
+      }
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: `Error: ${errorMsg}` },
+        { role: "assistant", content: errorMsg },
       ]);
     } finally {
       setIsLoading(false);
@@ -112,7 +137,7 @@ export default function ChatPanel({ noteContent, onClose, onUpdateNote }: ChatPa
       <div className="chat-panel-header">
         <div className="flex items-center gap-2">
           <div className="chat-panel-icon">
-            <Sparkles size={16} />
+            <img src={jotLogo} alt="Jot" style={{ width: 16, height: 16 }} />
           </div>
           <div>
             <h3 className="chat-panel-title">Chat with Jot</h3>
@@ -144,7 +169,7 @@ export default function ChatPanel({ noteContent, onClose, onUpdateNote }: ChatPa
             {messages.length === 0 ? (
               <div className="chat-panel-empty">
                 <div className="chat-panel-empty-icon">
-                  <Sparkles size={24} />
+                  <img src={jotLogo} alt="Jot" style={{ width: 28, height: 28 }} />
                 </div>
                 <p className="chat-panel-empty-title">Start a conversation</p>
                 <p className="chat-panel-empty-subtitle">
@@ -159,7 +184,7 @@ export default function ChatPanel({ noteContent, onClose, onUpdateNote }: ChatPa
                 >
                   {msg.role === "assistant" && (
                     <div className="chat-message-avatar">
-                      <Sparkles size={12} />
+                      <img src={jotLogo} alt="Jot" style={{ width: 14, height: 14 }} />
                     </div>
                   )}
                   <div className="chat-message-bubble">
@@ -174,7 +199,7 @@ export default function ChatPanel({ noteContent, onClose, onUpdateNote }: ChatPa
             {isLoading && (
               <div className="chat-message assistant">
                 <div className="chat-message-avatar">
-                  <Sparkles size={12} />
+                  <img src={jotLogo} alt="Jot" style={{ width: 14, height: 14 }} />
                 </div>
                 <div className="chat-message-bubble">
                   <div className="chat-message-name">Jot</div>
