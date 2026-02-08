@@ -1,0 +1,63 @@
+name: PR Checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  check-pr:
+    name: PR Quality Checks
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check for console.log
+        run: |
+          if grep -r "console.log" src/ --exclude-dir=node_modules; then
+            echo "❌ Found console.log statements. Please remove them before merging."
+            exit 1
+          else
+            echo "✅ No console.log statements found"
+          fi
+
+      - name: Check bundle size
+        run: |
+          pnpm build
+          SIZE=$(du -sk dist | cut -f1)
+          echo "Bundle size: ${SIZE}KB"
+          if [ $SIZE -gt 3000 ]; then
+            echo "⚠️ Bundle size is larger than 3MB"
+          else
+            echo "✅ Bundle size is acceptable"
+          fi
+
+      - name: Comment PR with build info
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const stats = fs.statSync('dist');
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: `## Build Summary\n\n✅ Build successful!\n\nBundle size: ~${Math.round(stats.size/1024)}KB`
+            })

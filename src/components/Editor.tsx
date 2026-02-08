@@ -1,0 +1,821 @@
+import { useCallback, useEffect, useRef, useState, lazy, Suspense, memo } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { useEditor, EditorContent } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
+import Highlight from "@tiptap/extension-highlight";
+import Placeholder from "@tiptap/extension-placeholder";
+import TaskList from "@tiptap/extension-task-list";
+import TaskItem from "@tiptap/extension-task-item";
+import Typography from "@tiptap/extension-typography";
+import Underline from "@tiptap/extension-underline";
+import { Table } from "@tiptap/extension-table";
+import { TableRow } from "@tiptap/extension-table-row";
+import { TableCell } from "@tiptap/extension-table-cell";
+import { TableHeader } from "@tiptap/extension-table-header";
+import { format } from "date-fns";
+import {
+  Bold,
+  Italic,
+  Underline as UnderlineIcon,
+  Strikethrough,
+  List,
+  ListOrdered,
+  ListChecks,
+  Heading1,
+  Heading2,
+  Quote,
+  Code,
+  Highlighter,
+  Undo,
+  Redo,
+  Trash2,
+  Circle,
+  Loader2,
+  Download,
+  Copy,
+} from "lucide-react";
+import { useNoteStore } from "../store/useNoteStore";
+import { useRecordingStore } from "../store/useRecordingStore";
+import { useSettingsStore } from "../store/useSettingsStore";
+import { summarizeTranscript, summarizeTranscriptTwoPass } from "../lib/openai";
+
+const RecordingOptions = lazy(() => import("./RecordingOptions"));
+
+/** Parse a timestamp string */
+function parseTimestamp(ts: string): Date {
+  return new Date(ts.endsWith("Z") ? ts : ts + "Z");
+}
+
+/** Format a note date for the editor header */
+function formatEditorDate(ts: string): string {
+  const date = parseTimestamp(ts);
+  return format(date, "MMMM d, yyyy") + " at " + format(date, "h:mm a");
+}
+
+/** Debounce helper */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function useDebouncedCallback<T extends (...args: any[]) => void>(
+  fn: T,
+  delay: number
+): T {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fnRef = useRef(fn);
+  fnRef.current = fn;
+
+  return useCallback(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ((...args: any[]) => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => fnRef.current(...args), delay);
+    }) as unknown as T,
+    [delay]
+  );
+}
+
+/** Extract a plain-text preview from Tiptap JSON */
+function extractPreview(json: Record<string, unknown>): string {
+  let text = "";
+  function walk(node: Record<string, unknown>) {
+    if (node.text && typeof node.text === "string") {
+      text += node.text + " ";
+    }
+    if (Array.isArray(node.content)) {
+      for (const child of node.content) walk(child as Record<string, unknown>);
+    }
+  }
+  walk(json);
+  return text.trim().slice(0, 120);
+}
+
+/** Extract a title from Tiptap JSON */
+function extractTitle(json: Record<string, unknown>): string {
+  if (!Array.isArray(json.content) || json.content.length === 0) return "";
+  const first = json.content[0] as Record<string, unknown>;
+  let title = "";
+  function walk(node: Record<string, unknown>) {
+    if (node.text && typeof node.text === "string") {
+      title += node.text;
+    }
+    if (Array.isArray(node.content)) {
+      for (const child of node.content) walk(child as Record<string, unknown>);
+    }
+  }
+  walk(first);
+  return title.trim().slice(0, 200);
+}
+
+/** Format elapsed time as M:SS */
+function formatElapsed(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
+export default function Editor() {
+  const activeNoteId = useNoteStore((s) => s.activeNoteId);
+  const notes = useNoteStore((s) => s.notes);
+  const updateNote = useNoteStore((s) => s.updateNote);
+  const deleteNote = useNoteStore((s) => s.deleteNote);
+  const updateNoteAudio = useNoteStore((s) => s.updateNoteAudio);
+
+  const {
+    setupState,
+    setupError,
+    downloadProgress,
+    isRecording,
+    isTranscribing,
+    elapsed,
+    liveSegments,
+    lastRecordingPaths,
+    recordingError,
+    keepAudio,
+    initialize,
+    startRecording,
+    stopRecording,
+    clearRecordingError,
+  } = useRecordingStore();
+
+  const openaiApiKey = useSettingsStore((s) => s.openaiApiKey);
+
+  const [showRecordingOptions, setShowRecordingOptions] = useState(false);
+  const [showColorPalette, setShowColorPalette] = useState(false);
+  const [isSummarizing, setIsSummarizing] = useState(false);
+  const [summarizeError, setSummarizeError] = useState<string | null>(null);
+
+  const highlightButtonRef = useRef<HTMLDivElement>(null);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const selectedColorRef = useRef("#fdba74"); // Orange default - persists across notes
+
+  const highlightColors = [
+    { color: "#fdba74", label: "Orange" },
+    { color: "#fef08a", label: "Yellow" },
+    { color: "#f9a8d4", label: "Pink" },
+    { color: "#c4b5fd", label: "Purple" },
+    { color: "#a7f3d0", label: "Green" },
+    { color: "#7dd3fc", label: "Blue" },
+  ];
+
+  // Ref for auto-scrolling live transcript
+  const liveTranscriptRef = useRef<HTMLDivElement>(null);
+
+  // Initialize recording system on mount
+  useEffect(() => {
+    initialize();
+  }, [initialize]);
+
+  // Listen for keyboard shortcut to toggle recording
+  useEffect(() => {
+    const handleToggleRecording = () => {
+      handleRecordToggle();
+    };
+
+    window.addEventListener("toggle-recording", handleToggleRecording);
+    return () => window.removeEventListener("toggle-recording", handleToggleRecording);
+  }, [isRecording, setupState]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Auto-scroll live transcript when new segments arrive
+  useEffect(() => {
+    if (liveTranscriptRef.current && liveSegments.length > 0) {
+      liveTranscriptRef.current.scrollTop = liveTranscriptRef.current.scrollHeight;
+    }
+  }, [liveSegments]);
+
+  const save = useDebouncedCallback(
+    (id: number, json: Record<string, unknown>) => {
+      const title = extractTitle(json);
+      const preview = extractPreview(json);
+      const content = JSON.stringify(json);
+      updateNote(id, title, content, preview);
+    },
+    400
+  );
+
+  const editor = useEditor({
+    extensions: [
+      StarterKit.configure({
+        heading: { levels: [1, 2, 3] },
+      }),
+      Highlight.configure({
+        multicolor: true,
+      }),
+      Placeholder.configure({ placeholder: "Start writing..." }),
+      TaskList,
+      TaskItem.configure({ nested: true }),
+      Typography,
+      Underline,
+      Table.configure({ resizable: true }),
+      TableRow,
+      TableCell,
+      TableHeader,
+    ],
+    onUpdate: ({ editor }) => {
+      if (activeNoteId == null) return;
+      const json = editor.getJSON() as Record<string, unknown>;
+      save(activeNoteId, json);
+    },
+  });
+
+  const activeNote = notes.find((n) => n.id === activeNoteId);
+
+  // Load content when note changes
+  useEffect(() => {
+    if (!editor || !activeNote) return;
+    let content: Record<string, unknown> | null = null;
+    if (activeNote.content) {
+      try {
+        content = JSON.parse(activeNote.content);
+      } catch {
+        content = null;
+      }
+    }
+    editor.commands.setContent(content ?? "", { emitUpdate: false });
+    editor.commands.focus("end");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeNoteId, editor]);
+
+  // Handle recording toggle
+  const handleRecordToggle = async () => {
+    if (isRecording) {
+      const transcript = await stopRecording();
+      
+      // Save audio path if keepAudio was enabled
+      if (keepAudio && activeNoteId && lastRecordingPaths) {
+        // Store system audio path (primary meeting audio)
+        const audioPath = lastRecordingPaths.system || lastRecordingPaths.mic;
+        if (audioPath) {
+          await updateNoteAudio(activeNoteId, audioPath);
+        }
+      } else if (!keepAudio && lastRecordingPaths) {
+        // Delete audio files if keepAudio is false
+        try {
+          if (lastRecordingPaths.system) {
+            await invoke("delete_audio_file", { path: lastRecordingPaths.system });
+          }
+          if (lastRecordingPaths.mic) {
+            await invoke("delete_audio_file", { path: lastRecordingPaths.mic });
+          }
+        } catch (e) {
+          console.error("Failed to delete audio files:", e);
+        }
+      }
+      
+      // Insert transcript into editor
+      if (editor && transcript && transcript.segments.length > 0) {
+        const html = formatTranscriptAsHtml(transcript);
+        editor.chain().focus("end").insertContent(html).run();
+      }
+    } else {
+      // Show recording options modal before starting
+      setShowRecordingOptions(true);
+    }
+  };
+
+  // Actually start recording (called from modal)
+  const handleStartRecording = async () => {
+    await startRecording();
+  };
+
+  /** Format transcript as HTML */
+  const formatTranscriptAsHtml = (transcript: {
+    segments: { start_ms: number; speaker: string; text: string }[];
+  }): string => {
+    if (transcript.segments.length === 0) return "";
+
+    let html = "<h2>Meeting Transcript</h2>";
+    
+    // Sort segments by timestamp
+    const sorted = [...transcript.segments].sort((a, b) => a.start_ms - b.start_ms);
+    
+    for (const segment of sorted) {
+      const timestamp = formatTimestamp(segment.start_ms);
+      const label = segment.speaker === "you" ? "You" : "Participants";
+      html += `<p><strong>[${timestamp}] ${label}:</strong> ${segment.text.trim()}</p>`;
+    }
+
+    return html;
+  };
+
+  /** Format milliseconds as MM:SS */
+  const formatTimestamp = (ms: number): string => {
+    const totalSeconds = Math.floor(ms / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+  };
+
+  /** Copy live transcript to clipboard */
+  const copyLiveTranscript = async () => {
+    if (liveSegments.length === 0) return;
+    
+    const sorted = [...liveSegments].sort((a, b) => a.start_ms - b.start_ms);
+    const text = sorted
+      .map((seg) => {
+        const timestamp = formatTimestamp(seg.start_ms);
+        const label = seg.speaker === "mic" ? "You" : "Participants";
+        return `[${timestamp}] ${label}: ${seg.text.trim()}`;
+      })
+      .join("\n");
+
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (e) {
+      console.error("Failed to copy transcript:", e);
+    }
+  };
+
+  /** Extract plain text transcript from current note */
+  const extractTranscriptFromNote = (): string | null => {
+    if (!editor) return null;
+    
+    const json = editor.getJSON();
+    let transcript = "";
+    
+    // Look for transcript sections (paragraphs with [MM:SS] timestamps)
+    function walk(node: any) {
+      if (node.type === "paragraph" && node.content) {
+        const text = node.content
+          .filter((n: any) => n.type === "text")
+          .map((n: any) => n.text)
+          .join("");
+        
+        // Check if this looks like a transcript line (has timestamp pattern)
+        if (/\[\d+:\d{2}\]/.test(text)) {
+          transcript += text + "\n";
+        }
+      }
+      
+      if (node.content) {
+        for (const child of node.content) {
+          walk(child);
+        }
+      }
+    }
+    
+    walk(json);
+    return transcript.trim() || null;
+  };
+
+  /** Handle summarize button click */
+  const handleSummarize = async () => {
+    if (!editor || !openaiApiKey) return;
+    
+    setSummarizeError(null);
+    
+    const transcript = extractTranscriptFromNote();
+    if (!transcript) {
+      setSummarizeError("No transcript found in this note");
+      return;
+    }
+    
+    setIsSummarizing(true);
+    
+    try {
+      // Use two-pass summarization for longer transcripts (>1000 words)
+      const wordCount = transcript.split(/\s+/).length;
+      const useTwoPass = wordCount > 1000;
+      
+      const result = useTwoPass
+        ? await summarizeTranscriptTwoPass({
+            apiKey: openaiApiKey,
+            transcript,
+            meetingType: "auto",
+          })
+        : await summarizeTranscript({
+            apiKey: openaiApiKey,
+            transcript,
+            meetingType: "auto",
+          });
+      
+      // Insert summary at end of note
+      let html = "<h2>Meeting Summary</h2>";
+      html += `<p>${result.summary}</p>`;
+      
+      if (result.keyPoints && result.keyPoints.length > 0) {
+        html += "<h3>Key Points</h3><ul>";
+        for (const point of result.keyPoints) {
+          html += `<li>${point}</li>`;
+        }
+        html += "</ul>";
+      }
+      
+      if (result.decisions && result.decisions.length > 0) {
+        html += "<h3>Decisions</h3><ul>";
+        for (const decision of result.decisions) {
+          html += `<li>${decision}</li>`;
+        }
+        html += "</ul>";
+      }
+      
+      if (result.actionItems && result.actionItems.length > 0) {
+        html += "<h3>Action Items</h3><ul>";
+        for (const item of result.actionItems) {
+          html += `<li>${item}</li>`;
+        }
+        html += "</ul>";
+      }
+      
+      if (result.nextSteps && result.nextSteps.length > 0) {
+        html += "<h3>Next Steps</h3><ul>";
+        for (const step of result.nextSteps) {
+          html += `<li>${step}</li>`;
+        }
+        html += "</ul>";
+      }
+      
+      editor.chain().focus("end").insertContent(html).run();
+    } catch (error) {
+      console.error("Summarization failed:", error);
+      setSummarizeError(
+        error instanceof Error ? error.message : "Failed to summarize transcript"
+      );
+    } finally {
+      setIsSummarizing(false);
+    }
+  };
+
+  // Determine record button state
+  const getRecordButtonState = () => {
+    if (setupState === "downloading") {
+      return { icon: <Download size={15} />, disabled: true, title: `Downloading model... ${Math.round(downloadProgress)}%` };
+    }
+    if (setupState === "error") {
+      return { icon: <Circle size={15} />, disabled: true, title: setupError || "Setup failed" };
+    }
+    if (setupState !== "ready") {
+      return { icon: <Circle size={15} />, disabled: true, title: "Initializing..." };
+    }
+    if (isRecording) {
+      return { icon: <Circle size={15} className="recording-icon" />, disabled: false, title: "Stop recording" };
+    }
+    return { icon: <Circle size={15} />, disabled: false, title: "Start recording" };
+  };
+
+  const recordButton = getRecordButtonState();
+
+  // Highlight button long-press handlers
+  const handleHighlightMouseDown = () => {
+    longPressTimerRef.current = setTimeout(() => {
+      setShowColorPalette(true);
+    }, 500); // 500ms long press
+  };
+
+  const handleHighlightMouseUp = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const handleHighlightClick = () => {
+    // Only toggle if not showing palette (i.e., was a quick click)
+    if (!showColorPalette) {
+      editor?.chain().focus().toggleHighlight({ color: selectedColorRef.current }).run();
+    }
+  };
+
+  const handleColorSelect = (color: string) => {
+    selectedColorRef.current = color;
+    editor?.chain().focus().toggleHighlight({ color }).run();
+    setShowColorPalette(false);
+  };
+
+  // Close color palette when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        showColorPalette &&
+        highlightButtonRef.current &&
+        !highlightButtonRef.current.contains(e.target as Node)
+      ) {
+        setShowColorPalette(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [showColorPalette]);
+
+  if (activeNoteId == null) {
+    return (
+      <div className="editor-area">
+        <div className="editor-titlebar" data-tauri-drag-region />
+        <div className="empty-state">
+          <span className="message">Select a note or create a new one</span>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="editor-area">
+      {/* Titlebar with integrated toolbar */}
+      <div className="editor-titlebar" data-tauri-drag-region>
+        <div className="editor-toolbar">
+          <ToolbarButton
+            icon={<Undo size={15} />}
+            onClick={() => editor?.chain().focus().undo().run()}
+          />
+          <ToolbarButton
+            icon={<Redo size={15} />}
+            onClick={() => editor?.chain().focus().redo().run()}
+          />
+          <div className="toolbar-separator" />
+          <ToolbarButton
+            icon={<Heading1 size={15} />}
+            active={editor?.isActive("heading", { level: 1 })}
+            onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()}
+          />
+          <ToolbarButton
+            icon={<Heading2 size={15} />}
+            active={editor?.isActive("heading", { level: 2 })}
+            onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
+          />
+          <div className="toolbar-separator" />
+          <ToolbarButton
+            icon={<Bold size={15} />}
+            active={editor?.isActive("bold")}
+            onClick={() => editor?.chain().focus().toggleBold().run()}
+          />
+          <ToolbarButton
+            icon={<Italic size={15} />}
+            active={editor?.isActive("italic")}
+            onClick={() => editor?.chain().focus().toggleItalic().run()}
+          />
+          <ToolbarButton
+            icon={<UnderlineIcon size={15} />}
+            active={editor?.isActive("underline")}
+            onClick={() => editor?.chain().focus().toggleUnderline().run()}
+          />
+          <ToolbarButton
+            icon={<Strikethrough size={15} />}
+            active={editor?.isActive("strike")}
+            onClick={() => editor?.chain().focus().toggleStrike().run()}
+          />
+          <div className="highlight-button-wrapper" ref={highlightButtonRef}>
+            <ToolbarButton
+              icon={<Highlighter size={15} />}
+              active={editor?.isActive("highlight")}
+              onClick={handleHighlightClick}
+              onMouseDown={handleHighlightMouseDown}
+              onMouseUp={handleHighlightMouseUp}
+              onMouseLeave={handleHighlightMouseUp}
+            />
+            {showColorPalette && (
+              <div className="color-palette">
+                {highlightColors.map(({ color, label }) => (
+                  <button
+                    key={color}
+                    className="color-swatch"
+                    style={{ backgroundColor: color }}
+                    onClick={() => handleColorSelect(color)}
+                    title={label}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="toolbar-separator" />
+          <ToolbarButton
+            icon={<List size={15} />}
+            active={editor?.isActive("bulletList")}
+            onClick={() => editor?.chain().focus().toggleBulletList().run()}
+          />
+          <ToolbarButton
+            icon={<ListOrdered size={15} />}
+            active={editor?.isActive("orderedList")}
+            onClick={() => editor?.chain().focus().toggleOrderedList().run()}
+          />
+          <ToolbarButton
+            icon={<ListChecks size={15} />}
+            active={editor?.isActive("taskList")}
+            onClick={() => editor?.chain().focus().toggleTaskList().run()}
+          />
+          <ToolbarButton
+            icon={<Quote size={15} />}
+            active={editor?.isActive("blockquote")}
+            onClick={() => editor?.chain().focus().toggleBlockquote().run()}
+          />
+          <ToolbarButton
+            icon={<Code size={15} />}
+            active={editor?.isActive("codeBlock")}
+            onClick={() => editor?.chain().focus().toggleCodeBlock().run()}
+          />
+
+          {/* Right side — summarize + record + delete */}
+          <div className="toolbar-right">
+            {openaiApiKey && (
+              <button
+                className="summarize-btn"
+                onClick={handleSummarize}
+                disabled={isSummarizing || isRecording || isTranscribing}
+                title={isSummarizing ? "Summarizing..." : "Summarize transcript with AI"}
+              >
+                {isSummarizing ? "Summarizing..." : "Summarize"}
+              </button>
+            )}
+            <ToolbarButton
+              icon={recordButton.icon}
+              active={isRecording}
+              onClick={handleRecordToggle}
+              disabled={recordButton.disabled}
+              title={recordButton.title}
+              className={isRecording ? "recording" : ""}
+            />
+            <ToolbarButton
+              icon={<Trash2 size={15} />}
+              onClick={() => {
+                if (activeNoteId != null) deleteNote(activeNoteId);
+              }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Status banner — only shown when needed */}
+      {setupState === "downloading" && (
+        <div className="status-banner downloading">
+          <Download size={14} />
+          <span>Downloading transcription model...</span>
+          <div className="progress-bar">
+            <div className="progress-fill" style={{ width: `${downloadProgress}%` }} />
+          </div>
+          <span className="progress-text">{Math.round(downloadProgress)}%</span>
+        </div>
+      )}
+
+      {isRecording && (
+        <div className="status-banner recording">
+          <div className="recording-dot" />
+          <span>Recording</span>
+          <span className="elapsed">{formatElapsed(elapsed)}</span>
+          <button className="stop-btn" onClick={handleRecordToggle}>
+            Stop
+          </button>
+        </div>
+      )}
+
+      {isTranscribing && (
+        <div className="status-banner transcribing">
+          <Loader2 size={14} className="spinner" />
+          <span>Transcribing...</span>
+        </div>
+      )}
+
+      {isSummarizing && (
+        <div className="status-banner transcribing">
+          <Loader2 size={14} className="spinner" />
+          <span>Summarizing with AI...</span>
+        </div>
+      )}
+
+      {summarizeError && (
+        <div className="status-banner error">
+          <span>{summarizeError}</span>
+          <button className="dismiss-btn" onClick={() => setSummarizeError(null)}>
+            ✕
+          </button>
+        </div>
+      )}
+
+      {recordingError && (
+        <div className="status-banner error">
+          <span style={{ whiteSpace: "pre-line", lineHeight: "1.4", flex: 1 }}>
+            {recordingError}
+          </span>
+          {(recordingError.toLowerCase().includes("permission") || 
+            recordingError.toLowerCase().includes("screen recording")) && (
+            <button
+              className="settings-link-btn"
+              onClick={async () => {
+                await invoke("request_screen_recording_permission");
+              }}
+              style={{
+                padding: "4px 12px",
+                borderRadius: "6px",
+                border: "1px solid rgba(255, 59, 48, 0.3)",
+                background: "white",
+                color: "var(--danger)",
+                fontSize: "12px",
+                fontWeight: "500",
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+                marginRight: "8px",
+              }}
+            >
+              Open Settings
+            </button>
+          )}
+          <button className="dismiss-btn" onClick={clearRecordingError}>
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* Live transcript display during recording */}
+      {isRecording && liveSegments.length > 0 && (
+        <div className="live-transcript">
+          <div className="live-transcript-header">
+            <span>Live Transcript</span>
+            <div className="live-transcript-actions">
+              <span className="segment-count">{liveSegments.length} segments</span>
+              <button
+                className="copy-transcript-btn"
+                onClick={copyLiveTranscript}
+                title="Copy transcript"
+              >
+                <Copy size={12} />
+              </button>
+            </div>
+          </div>
+          <div className="live-transcript-content" ref={liveTranscriptRef}>
+            {liveSegments.map((segment, index) => (
+              <div key={index} className={`transcript-segment ${segment.speaker}`}>
+                <span className="speaker-label">
+                  {segment.speaker === "mic" ? "You" : "Participants"}:
+                </span>
+                <span className="segment-text">{segment.text}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Editor body */}
+      <div className="editor-content">
+        {activeNote && (
+          <>
+            <div className="editor-date-header">
+              {formatEditorDate(activeNote.updated_at)}
+            </div>
+            {activeNote.audio_path && (
+              <div className="audio-player-container">
+                <audio controls className="audio-player" src={`asset://localhost/${activeNote.audio_path}`}>
+                  Your browser does not support the audio element.
+                </audio>
+              </div>
+            )}
+          </>
+        )}
+        <EditorContent editor={editor} />
+      </div>
+
+      {/* Recording Options Modal */}
+      {showRecordingOptions && (
+        <Suspense fallback={null}>
+          <RecordingOptions
+            onClose={() => setShowRecordingOptions(false)}
+            onStartRecording={handleStartRecording}
+          />
+        </Suspense>
+      )}
+    </div>
+  );
+}
+
+const ToolbarButton = memo(function ToolbarButton({
+  icon,
+  active,
+  onClick,
+  disabled,
+  title,
+  className,
+  onMouseDown,
+  onMouseUp,
+  onMouseLeave,
+}: {
+  icon: React.ReactNode;
+  active?: boolean;
+  onClick?: () => void;
+  disabled?: boolean;
+  title?: string;
+  className?: string;
+  onMouseDown?: () => void;
+  onMouseUp?: () => void;
+  onMouseLeave?: () => void;
+}) {
+  const button = (
+    <button
+      className={`toolbar-btn ${active ? "active" : ""} ${className || ""}`}
+      onClick={onClick}
+      onMouseDown={onMouseDown}
+      onMouseUp={onMouseUp}
+      onMouseLeave={onMouseLeave}
+      type="button"
+      disabled={disabled}
+      title={!disabled ? title : undefined}
+    >
+      {icon}
+    </button>
+  );
+
+  // Wrap disabled buttons in a tooltip container
+  if (disabled && title) {
+    return (
+      <div className="toolbar-btn-wrapper" data-tooltip={title}>
+        {button}
+      </div>
+    );
+  }
+
+  return button;
+});
