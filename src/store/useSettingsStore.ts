@@ -7,6 +7,7 @@ const AI_PROVIDER = "ai_provider";
 const OPENAI_API_KEY = "openai_api_key";
 const ANTHROPIC_API_KEY = "anthropic_api_key";
 const DEEPSEEK_API_KEY = "deepseek_api_key";
+const MOONSHOT_API_KEY = "moonshot_api_key";
 const WHISPER_MODEL = "whisper_model";
 const CAPTURE_SYSTEM_AUDIO = "capture_system_audio";
 const CAPTURE_MICROPHONE = "capture_microphone";
@@ -17,6 +18,7 @@ interface SettingsStore {
   openaiApiKey: string;
   anthropicApiKey: string;
   deepseekApiKey: string;
+  moonshotApiKey: string;
 
   // Whisper settings
   whisperModel: "tiny" | "base" | "small";
@@ -32,6 +34,7 @@ interface SettingsStore {
   setOpenaiApiKey: (key: string) => Promise<void>;
   setAnthropicApiKey: (key: string) => Promise<void>;
   setDeepseekApiKey: (key: string) => Promise<void>;
+  setMoonshotApiKey: (key: string) => Promise<void>;
   setWhisperModel: (model: "tiny" | "base" | "small") => Promise<void>;
   setCaptureSystemAudio: (enabled: boolean) => Promise<void>;
   setCaptureMicrophone: (enabled: boolean) => Promise<void>;
@@ -55,6 +58,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   openaiApiKey: "",
   anthropicApiKey: "",
   deepseekApiKey: "",
+  moonshotApiKey: "",
   whisperModel: "tiny",
   captureSystemAudio: true,
   captureMicrophone: false,
@@ -68,6 +72,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
       const openaiApiKey = (await s.get<string>(OPENAI_API_KEY)) || "";
       const anthropicApiKey = (await s.get<string>(ANTHROPIC_API_KEY)) || "";
       const deepseekApiKey = (await s.get<string>(DEEPSEEK_API_KEY)) || "";
+      const moonshotApiKey = (await s.get<string>(MOONSHOT_API_KEY)) || "";
       const whisperModel = (await s.get<string>(WHISPER_MODEL)) || "tiny";
       const captureSystemAudio = (await s.get<boolean>(CAPTURE_SYSTEM_AUDIO)) ?? true;
       const captureMicrophone = (await s.get<boolean>(CAPTURE_MICROPHONE)) ?? false;
@@ -77,6 +82,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
         openaiApiKey,
         anthropicApiKey,
         deepseekApiKey,
+        moonshotApiKey,
         whisperModel: whisperModel as "tiny" | "base" | "small",
         captureSystemAudio,
         captureMicrophone,
@@ -132,6 +138,17 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
     }
   },
 
+  setMoonshotApiKey: async (key: string) => {
+    try {
+      const s = await getStore();
+      await s.set(MOONSHOT_API_KEY, key);
+      await s.save();
+      set({ moonshotApiKey: key });
+    } catch (e) {
+      console.error("Failed to save Moonshot API key:", e);
+    }
+  },
+
   setWhisperModel: async (model: "tiny" | "base" | "small") => {
     try {
       const s = await getStore();
@@ -174,6 +191,8 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
         return state.anthropicApiKey;
       case "deepseek":
         return state.deepseekApiKey;
+      case "moonshot":
+        return state.moonshotApiKey;
       default:
         return "";
     }

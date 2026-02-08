@@ -29,7 +29,7 @@ Keep your meeting transcripts local with AI-powered summaries. No account requir
 - **Backend**: Tauri v2 (Rust 1.93) with macOS ScreenCaptureKit
 - **Database**: SQLite via tauri-plugin-sql
 - **Transcription**: Whisper (whisper-rs, runs locally)
-- **AI**: Multi-provider support (OpenAI, Anthropic, DeepSeek)
+- **AI**: Multi-provider support (OpenAI, Anthropic, DeepSeek, Moonshot)
 - **State**: Zustand
 
 ## Installation
@@ -101,6 +101,7 @@ pnpm tauri build
      - **OpenAI** - Get key from https://platform.openai.com/api-keys
      - **Anthropic** - Get key from https://console.anthropic.com/settings/keys
      - **DeepSeek** - Get key from https://platform.deepseek.com/api_keys
+     - **Moonshot** - Get key from https://platform.moonshot.cn/console/api-keys
    - Paste key into Settings
    - Your key is stored locally and only sent to your chosen provider
 
@@ -146,6 +147,7 @@ Jot supports multiple AI providers for summaries and chat. Choose your preferred
 - **OpenAI** - GPT-4o-mini (default), GPT-4o, GPT-4-turbo
 - **Anthropic** - Claude 3.5 Sonnet, Claude 3.5 Haiku, Claude 3 Opus
 - **DeepSeek** - DeepSeek Chat, DeepSeek Reasoner
+- **Moonshot** - Moonshot v1 8k, 32k, 128k (Kimi models)
 
 Your API key is stored locally in SQLite and only sent to your chosen provider. No data is shared with other providers.
 
@@ -154,11 +156,12 @@ Your API key is stored locally in SQLite and only sent to your chosen provider. 
 - **OpenAI**: https://platform.openai.com/api-keys
 - **Anthropic**: https://console.anthropic.com/settings/keys
 - **DeepSeek**: https://platform.deepseek.com/api_keys
+- **Moonshot**: https://platform.moonshot.cn/console/api-keys
 
 ### Switching Providers
 
 1. Open Settings (⚙️ in sidebar)
-2. Click your preferred provider logo (OpenAI / Anthropic / DeepSeek)
+2. Click your preferred provider logo (OpenAI / Anthropic / DeepSeek / Moonshot)
 3. Enter your API key for that provider
 4. Use "Summarize" or "Chat with Note" - requests go to your selected provider
 
