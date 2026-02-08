@@ -42,9 +42,8 @@ export default function APIKeyInput({
           {showKey ? <EyeOff size={16} /> : <Eye size={16} />}
         </button>
       </div>
-      {value && (
+      {!value && (
         <p className="api-key-hint">
-          Key configured •{" "}
           <a
             href={getProviderDocsUrl(provider)}
             target="_blank"
@@ -53,6 +52,11 @@ export default function APIKeyInput({
           >
             Get API key
           </a>
+        </p>
+      )}
+      {value && (
+        <p className="api-key-hint" style={{ color: "#34C759" }}>
+          ✓ Key configured
         </p>
       )}
     </div>
@@ -67,6 +71,8 @@ function getProviderDocsUrl(provider: AIProvider): string {
       return "https://console.anthropic.com/settings/keys";
     case "deepseek":
       return "https://platform.deepseek.com/api_keys";
+    case "moonshot":
+      return "https://platform.moonshot.cn/console/api-keys";
     default:
       return "#";
   }

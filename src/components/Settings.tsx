@@ -217,28 +217,46 @@ export default function Settings({ onClose }: SettingsProps) {
         </div>
 
         <div className="settings-content">
-          {/* AI Provider Selection */}
+          {/* AI Provider Settings */}
           <div className="settings-section">
             <h3>AI Provider</h3>
             <p className="settings-description">
-              Choose your preferred AI provider for summaries and chat. Your API key is stored locally and only sent to your chosen provider.
+              Choose your preferred provider and configure API keys. Keys are stored locally and only sent to the respective provider.
             </p>
+            
+            {/* Provider Selector */}
             <AIProviderSelector
               selectedProvider={selectedProvider}
               onProviderChange={handleProviderChange}
             />
-          </div>
 
-          {/* API Key Input */}
-          <div className="settings-section">
-            <APIKeyInput
-              provider={selectedProvider}
-              value={apiKeys[selectedProvider]}
-              onChange={(value) =>
-                setApiKeys((prev) => ({ ...prev, [selectedProvider]: value }))
-              }
-              onSave={() => handleSaveApiKey(selectedProvider, apiKeys[selectedProvider])}
-            />
+            {/* All API Keys */}
+            <div style={{ marginTop: "20px", display: "flex", flexDirection: "column", gap: "16px" }}>
+              <APIKeyInput
+                provider="openai"
+                value={apiKeys.openai}
+                onChange={(value) => setApiKeys((prev) => ({ ...prev, openai: value }))}
+                onSave={() => handleSaveApiKey("openai", apiKeys.openai)}
+              />
+              <APIKeyInput
+                provider="anthropic"
+                value={apiKeys.anthropic}
+                onChange={(value) => setApiKeys((prev) => ({ ...prev, anthropic: value }))}
+                onSave={() => handleSaveApiKey("anthropic", apiKeys.anthropic)}
+              />
+              <APIKeyInput
+                provider="deepseek"
+                value={apiKeys.deepseek}
+                onChange={(value) => setApiKeys((prev) => ({ ...prev, deepseek: value }))}
+                onSave={() => handleSaveApiKey("deepseek", apiKeys.deepseek)}
+              />
+              <APIKeyInput
+                provider="moonshot"
+                value={apiKeys.moonshot}
+                onChange={(value) => setApiKeys((prev) => ({ ...prev, moonshot: value }))}
+                onSave={() => handleSaveApiKey("moonshot", apiKeys.moonshot)}
+              />
+            </div>
           </div>
 
           {/* Whisper Model Selection */}
