@@ -7,7 +7,7 @@ import { getProvider } from "./providers";
 
 /**
  * OpenAI-compatible API client
- * Used for OpenAI and DeepSeek (both use the same API format)
+ * Used for OpenAI, DeepSeek, and Moonshot (all use the same API format)
  */
 async function callOpenAICompatible(
   apiKey: string,
@@ -130,6 +130,7 @@ export async function complete(
   switch (provider) {
     case "openai":
     case "deepseek":
+    case "moonshot":
       return callOpenAICompatible(apiKey, config.endpoint, request);
     case "anthropic":
       return callAnthropic(apiKey, config.endpoint, request);

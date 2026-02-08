@@ -25,6 +25,14 @@ export const AI_PROVIDERS: Record<string, AIProviderConfig> = {
     defaultModel: "deepseek-chat",
     endpoint: "https://api.deepseek.com/chat/completions",
   },
+  moonshot: {
+    id: "moonshot",
+    name: "Moonshot AI",
+    apiKeyLabel: "Moonshot API Key",
+    models: ["moonshot-v1-8k", "moonshot-v1-32k", "moonshot-v1-128k"],
+    defaultModel: "moonshot-v1-8k",
+    endpoint: "https://api.moonshot.cn/v1/chat/completions",
+  },
 };
 
 export function getProvider(id: string): AIProviderConfig | undefined {

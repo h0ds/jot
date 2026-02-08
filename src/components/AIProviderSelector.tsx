@@ -10,6 +10,7 @@ const PROVIDER_LOGOS: Record<AIProvider, string> = {
   openai: "https://cdn.simpleicons.org/openai/000000",
   anthropic: "https://cdn.simpleicons.org/anthropic/000000",
   deepseek: "https://www.deepseek.com/favicon.ico",
+  moonshot: "https://www.moonshot.cn/favicon.ico",
 };
 
 export default function AIProviderSelector({

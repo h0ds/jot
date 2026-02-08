@@ -30,6 +30,7 @@ export default function Settings({ onClose }: SettingsProps) {
     openaiApiKey,
     anthropicApiKey,
     deepseekApiKey,
+    moonshotApiKey,
     whisperModel,
     captureSystemAudio,
     captureMicrophone,
@@ -38,6 +39,7 @@ export default function Settings({ onClose }: SettingsProps) {
     setOpenaiApiKey,
     setAnthropicApiKey,
     setDeepseekApiKey,
+    setMoonshotApiKey,
     setWhisperModel,
     setCaptureSystemAudio,
     setCaptureMicrophone,
@@ -48,6 +50,7 @@ export default function Settings({ onClose }: SettingsProps) {
     openai: openaiApiKey,
     anthropic: anthropicApiKey,
     deepseek: deepseekApiKey,
+    moonshot: moonshotApiKey,
   });
   const [selectedModel, setSelectedModel] = useState(whisperModel);
   const [modelChanged, setModelChanged] = useState(false);
@@ -73,8 +76,9 @@ export default function Settings({ onClose }: SettingsProps) {
       openai: openaiApiKey,
       anthropic: anthropicApiKey,
       deepseek: deepseekApiKey,
+      moonshot: moonshotApiKey,
     });
-  }, [openaiApiKey, anthropicApiKey, deepseekApiKey]);
+  }, [openaiApiKey, anthropicApiKey, deepseekApiKey, moonshotApiKey]);
 
   useEffect(() => {
     setSelectedModel(whisperModel);
@@ -102,6 +106,9 @@ export default function Settings({ onClose }: SettingsProps) {
         break;
       case "deepseek":
         if (key !== deepseekApiKey) setDeepseekApiKey(key);
+        break;
+      case "moonshot":
+        if (key !== moonshotApiKey) setMoonshotApiKey(key);
         break;
     }
   };

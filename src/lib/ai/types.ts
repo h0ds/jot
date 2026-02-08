@@ -1,5 +1,5 @@
 // AI Provider types and interfaces
-export type AIProvider = "openai" | "anthropic" | "deepseek";
+export type AIProvider = "openai" | "anthropic" | "deepseek" | "moonshot";
 
 export interface AIProviderConfig {
   id: AIProvider;
