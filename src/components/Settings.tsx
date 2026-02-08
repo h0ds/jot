@@ -1,0 +1,402 @@
+import { useEffect, useState } from "react";
+import { X, Loader2, Trash2 } from "lucide-react";
+import { useSettingsStore } from "../store/useSettingsStore";
+import { invoke } from "@tauri-apps/api/core";
+
+interface ModelDownloadProgress {
+  is_downloading: boolean;
+  percent: number;
+  error: string | null;
+}
+
+interface StorageInfo {
+  recordings_size_bytes: number;
+  models_size_bytes: number;
+  total_size_bytes: number;
+  recordings_count: number;
+  models_count: number;
+}
+
+interface SettingsProps {
+  onClose: () => void;
+}
+
+export default function Settings({ onClose }: SettingsProps) {
+  const {
+    openaiApiKey,
+    whisperModel,
+    captureSystemAudio,
+    captureMicrophone,
+    loadSettings,
+    setOpenaiApiKey,
+    setWhisperModel,
+    setCaptureSystemAudio,
+    setCaptureMicrophone,
+  } = useSettingsStore();
+
+  const [apiKey, setApiKey] = useState(openaiApiKey);
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [selectedModel, setSelectedModel] = useState(whisperModel);
+  const [modelChanged, setModelChanged] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState(0);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  // Storage state
+  const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
+  const [confirmAction, setConfirmAction] = useState<"recordings" | "models" | "all" | null>(null);
+
+  useEffect(() => {
+    loadSettings();
+    loadStorageInfo();
+  }, [loadSettings]);
+
+  useEffect(() => {
+    setApiKey(openaiApiKey);
+  }, [openaiApiKey]);
+
+  useEffect(() => {
+    setSelectedModel(whisperModel);
+  }, [whisperModel]);
+
+  // Keyboard shortcut: Escape to close
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
+  const handleSaveApiKey = () => {
+    if (apiKey !== openaiApiKey) {
+      setOpenaiApiKey(apiKey);
+    }
+  };
+
+  const handleModelChange = (model: "tiny" | "base" | "small") => {
+    setSelectedModel(model);
+    setModelChanged(model !== whisperModel);
+  };
+
+  const handleDownloadModel = async () => {
+    setIsDownloading(true);
+    setDownloadProgress(0);
+    setDownloadError(null);
+
+    try {
+      // Start download
+      await invoke("download_whisper_model", { model: selectedModel });
+
+      // Poll for progress
+      const pollInterval = setInterval(async () => {
+        try {
+          const progress = await invoke<ModelDownloadProgress>("get_model_download_progress");
+
+          if (progress.error) {
+            setDownloadError(progress.error);
+            setIsDownloading(false);
+            clearInterval(pollInterval);
+            return;
+          }
+
+          setDownloadProgress(progress.percent);
+
+          if (!progress.is_downloading && progress.percent >= 99) {
+            // Download complete, init transcriber with new model
+            clearInterval(pollInterval);
+
+            try {
+              await invoke("init_transcriber", { model: selectedModel });
+              await setWhisperModel(selectedModel);
+              setModelChanged(false);
+              setIsDownloading(false);
+              loadStorageInfo(); // Refresh storage info
+            } catch (e) {
+              console.error("Failed to init transcriber:", e);
+              setDownloadError(String(e));
+              setIsDownloading(false);
+            }
+          }
+        } catch (e) {
+          console.error("Failed to poll progress:", e);
+        }
+      }, 500);
+    } catch (e) {
+      console.error("Failed to start download:", e);
+      setDownloadError(String(e));
+      setIsDownloading(false);
+    }
+  };
+
+  const loadStorageInfo = async () => {
+    try {
+      const info = await invoke<StorageInfo>("get_storage_info");
+      setStorageInfo(info);
+    } catch (e) {
+      console.error("Failed to load storage info:", e);
+    }
+  };
+
+  const formatBytes = (bytes: number): string => {
+    if (bytes === 0) return "0 B";
+    const k = 1024;
+    const sizes = ["B", "KB", "MB", "GB"];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return Math.round((bytes / Math.pow(k, i)) * 100) / 100 + " " + sizes[i];
+  };
+
+  const handleClearStorage = async (type: "recordings" | "models" | "all") => {
+    try {
+      if (type === "recordings") {
+        await invoke("clear_recordings");
+      } else if (type === "models") {
+        await invoke("clear_models");
+      } else {
+        await invoke("clear_all_storage");
+      }
+      setConfirmAction(null);
+      loadStorageInfo();
+    } catch (e) {
+      console.error("Failed to clear storage:", e);
+    }
+  };
+
+  return (
+    <div className="settings-overlay" onClick={onClose}>
+      <div className="settings-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="settings-header">
+          <h2>Settings</h2>
+          <button className="settings-close-btn" onClick={onClose}>
+            <X size={20} />
+          </button>
+        </div>
+
+        <div className="settings-content">
+          {/* OpenAI API Key */}
+          <div className="settings-section">
+            <h3>AI Summarization</h3>
+            <p className="settings-description">
+              Enter your OpenAI API key to enable AI-powered meeting summaries.
+              Your key is stored locally and never sent anywhere except OpenAI's API.
+            </p>
+            <div className="settings-field">
+              <label>OpenAI API Key</label>
+              <div className="api-key-input-wrapper">
+                <input
+                  type={showApiKey ? "text" : "password"}
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  onBlur={handleSaveApiKey}
+                  placeholder="sk-..."
+                  className="settings-input"
+                />
+                <button
+                  className="show-api-key-btn"
+                  onClick={() => setShowApiKey(!showApiKey)}
+                  type="button"
+                >
+                  {showApiKey ? "Hide" : "Show"}
+                </button>
+              </div>
+              <p className="settings-hint">
+                Get your API key from{" "}
+                <a
+                  href="https://platform.openai.com/api-keys"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  platform.openai.com/api-keys
+                </a>
+              </p>
+            </div>
+          </div>
+
+          {/* Whisper Model Selection */}
+          <div className="settings-section">
+            <h3>Transcription Model</h3>
+            <p className="settings-description">
+              Choose the Whisper model size. Larger models are more accurate but slower.
+            </p>
+            <div className="settings-field">
+              <label>Model Size</label>
+              <div className="model-options">
+                <button
+                  className={`model-option ${selectedModel === "tiny" ? "active" : ""}`}
+                  onClick={() => handleModelChange("tiny")}
+                >
+                  <div className="model-option-name">Tiny</div>
+                  <div className="model-option-meta">~75MB, fastest</div>
+                </button>
+                <button
+                  className={`model-option ${selectedModel === "base" ? "active" : ""}`}
+                  onClick={() => handleModelChange("base")}
+                >
+                  <div className="model-option-name">Base</div>
+                  <div className="model-option-meta">~142MB, balanced</div>
+                </button>
+                <button
+                  className={`model-option ${selectedModel === "small" ? "active" : ""}`}
+                  onClick={() => handleModelChange("small")}
+                >
+                  <div className="model-option-name">Small</div>
+                  <div className="model-option-meta">~466MB, most accurate</div>
+                </button>
+              </div>
+              {modelChanged && !isDownloading && (
+                <button className="download-model-btn" onClick={handleDownloadModel}>
+                  Download {selectedModel.charAt(0).toUpperCase() + selectedModel.slice(1)} Model
+                </button>
+              )}
+              {isDownloading && (
+                <div className="download-progress">
+                  <div className="download-progress-bar">
+                    <div 
+                      className="download-progress-fill" 
+                      style={{ width: `${downloadProgress}%` }}
+                    />
+                  </div>
+                  <div className="download-progress-text">
+                    <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} />
+                    Downloading... {downloadProgress.toFixed(0)}%
+                  </div>
+                </div>
+              )}
+              {downloadError && (
+                <p className="settings-error">{downloadError}</p>
+              )}
+              {!modelChanged && !isDownloading && (
+                <p className="settings-hint">
+                  Current model: {whisperModel.charAt(0).toUpperCase() + whisperModel.slice(1)}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Audio Sources */}
+          <div className="settings-section">
+            <h3>Default Audio Sources</h3>
+            <p className="settings-description">
+              Set default audio sources for recording. You can override these when starting a recording.
+            </p>
+            <div className="audio-source-options">
+              <button
+                className={`audio-source-option ${captureSystemAudio ? "active" : ""}`}
+                onClick={() => setCaptureSystemAudio(!captureSystemAudio)}
+              >
+                <div className="audio-source-label">
+                  <span className="audio-source-name">System Audio</span>
+                  <span className="audio-source-desc">Meeting participants</span>
+                </div>
+              </button>
+              <button
+                className={`audio-source-option ${captureMicrophone ? "active" : ""}`}
+                onClick={() => setCaptureMicrophone(!captureMicrophone)}
+              >
+                <div className="audio-source-label">
+                  <span className="audio-source-name">Microphone</span>
+                  <span className="audio-source-desc">Your voice</span>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          {/* Storage Management */}
+          <div className="settings-section">
+            <h3>Storage</h3>
+            <p className="settings-description">
+              Manage cached audio recordings and transcription models.
+            </p>
+            {storageInfo && (
+              <div className="storage-info">
+                <div className="storage-item">
+                  <div className="storage-label">
+                    <span>Audio Recordings</span>
+                    <span className="storage-count">({storageInfo.recordings_count} files)</span>
+                  </div>
+                  <div className="storage-actions">
+                    <span className="storage-size">{formatBytes(storageInfo.recordings_size_bytes)}</span>
+                    <button
+                      className="storage-clear-btn"
+                      onClick={() => setConfirmAction("recordings")}
+                      disabled={storageInfo.recordings_count === 0}
+                    >
+                      <Trash2 size={14} />
+                      Clear
+                    </button>
+                  </div>
+                </div>
+                <div className="storage-item">
+                  <div className="storage-label">
+                    <span>Whisper Models</span>
+                    <span className="storage-count">({storageInfo.models_count} files)</span>
+                  </div>
+                  <div className="storage-actions">
+                    <span className="storage-size">{formatBytes(storageInfo.models_size_bytes)}</span>
+                    <button
+                      className="storage-clear-btn"
+                      onClick={() => setConfirmAction("models")}
+                      disabled={storageInfo.models_count === 0}
+                    >
+                      <Trash2 size={14} />
+                      Clear
+                    </button>
+                  </div>
+                </div>
+                <div className="storage-total">
+                  <div className="storage-label">
+                    <strong>Total Storage</strong>
+                  </div>
+                  <div className="storage-actions">
+                    <span className="storage-size">
+                      <strong>{formatBytes(storageInfo.total_size_bytes)}</strong>
+                    </span>
+                    <button
+                      className="storage-clear-btn storage-clear-all"
+                      onClick={() => setConfirmAction("all")}
+                      disabled={storageInfo.total_size_bytes === 0}
+                    >
+                      <Trash2 size={14} />
+                      Clear All
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Confirmation Dialog */}
+        {confirmAction && (
+          <div className="confirm-overlay" onClick={() => setConfirmAction(null)}>
+            <div className="confirm-dialog" onClick={(e) => e.stopPropagation()}>
+              <h3>Confirm Deletion</h3>
+              <p className="confirm-message">
+                {confirmAction === "recordings" &&
+                  "Delete all audio recordings? Notes will keep their transcripts, but audio playback will be unavailable."}
+                {confirmAction === "models" &&
+                  "Delete all Whisper models? You'll need to re-download a model (75MB-466MB) before recording again."}
+                {confirmAction === "all" &&
+                  "Delete all recordings and models? This will free up all storage used by Jot."}
+              </p>
+              <div className="confirm-actions">
+                <button className="confirm-cancel" onClick={() => setConfirmAction(null)}>
+                  Cancel
+                </button>
+                <button
+                  className="confirm-delete"
+                  onClick={() => handleClearStorage(confirmAction)}
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

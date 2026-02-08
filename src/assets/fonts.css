@@ -1,0 +1,33 @@
+/* Geist Sans - Variable Font */
+@font-face {
+  font-family: 'Geist';
+  src: url('./geist/Geist/variable/Geist[wght].ttf') format('truetype-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist';
+  src: url('./geist/Geist/variable/Geist-Italic[wght].ttf') format('truetype-variations');
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+/* Geist Mono - Variable Font */
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('./geist/GeistMono/variable/GeistMono[wght].ttf') format('truetype-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('./geist/GeistMono/variable/GeistMono-Italic[wght].ttf') format('truetype-variations');
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
