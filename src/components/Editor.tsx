@@ -530,7 +530,7 @@ export default function Editor() {
   return (
     <div className="editor-area" style={{ display: "flex", flexDirection: "row", overflow: "hidden" }}>
       {/* Main editor section */}
-      <div className="editor" style={{ flex: showChatPanel ? 2 : 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      <div className="editor" style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
         {/* Titlebar with integrated toolbar */}
         <div className="editor-titlebar" data-tauri-drag-region>
         <div className="editor-toolbar">
@@ -801,17 +801,15 @@ export default function Editor() {
       )}
       </div>
 
-      {/* Chat Panel */}
+      {/* Chat Panel (Floating) */}
       {showChatPanel && activeNote && (
-        <div style={{ width: "400px", flexShrink: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-          <Suspense fallback={<div style={{ padding: "20px", textAlign: "center" }}>Loading chat...</div>}>
-            <ChatPanel
-              noteContent={activeNote.content}
-              onClose={() => setShowChatPanel(false)}
-              onUpdateNote={handleChatNoteUpdate}
-            />
-          </Suspense>
-        </div>
+        <Suspense fallback={null}>
+          <ChatPanel
+            noteContent={activeNote.content}
+            onClose={() => setShowChatPanel(false)}
+            onUpdateNote={handleChatNoteUpdate}
+          />
+        </Suspense>
       )}
     </div>
   );
