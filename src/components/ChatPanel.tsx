@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Send, X, Loader2, Sparkles } from "lucide-react";
 import { useSettingsStore } from "../store/useSettingsStore";
-import { chatWithNote } from "../lib/openai";
+import { chatWithNote } from "../lib/ai/chat";
 
 interface Message {
   role: "user" | "assistant";
@@ -15,7 +15,7 @@ interface ChatPanelProps {
 }
 
 export default function ChatPanel({ noteContent, onClose, onUpdateNote }: ChatPanelProps) {
-  const { openaiApiKey } = useSettingsStore();
+  const { aiProvider, getCurrentApiKey } = useSettingsStore();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -55,8 +55,9 @@ export default function ChatPanel({ noteContent, onClose, onUpdateNote }: ChatPa
   const handleSend = async () => {
     if (!input.trim() || isLoading) return;
 
-    if (!openaiApiKey) {
-      alert("Please add your OpenAI API key in Settings first.");
+    const apiKey = getCurrentApiKey();
+    if (!apiKey) {
+      alert("Please add your API key in Settings first.");
       return;
     }
 
@@ -69,7 +70,8 @@ export default function ChatPanel({ noteContent, onClose, onUpdateNote }: ChatPa
       const plainText = extractPlainText(noteContent);
       
       const response = await chatWithNote({
-        apiKey: openaiApiKey,
+        provider: aiProvider,
+        apiKey,
         noteContent: plainText,
         conversationHistory: messages,
         userMessage,

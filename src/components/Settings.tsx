@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { X, Loader2, Trash2 } from "lucide-react";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { invoke } from "@tauri-apps/api/core";
+import AIProviderSelector from "./AIProviderSelector";
+import APIKeyInput from "./APIKeyInput";
+import type { AIProvider } from "../lib/ai/types";
 
 interface ModelDownloadProgress {
   is_downloading: boolean;
@@ -23,19 +26,29 @@ interface SettingsProps {
 
 export default function Settings({ onClose }: SettingsProps) {
   const {
+    aiProvider,
     openaiApiKey,
+    anthropicApiKey,
+    deepseekApiKey,
     whisperModel,
     captureSystemAudio,
     captureMicrophone,
     loadSettings,
+    setAIProvider,
     setOpenaiApiKey,
+    setAnthropicApiKey,
+    setDeepseekApiKey,
     setWhisperModel,
     setCaptureSystemAudio,
     setCaptureMicrophone,
   } = useSettingsStore();
 
-  const [apiKey, setApiKey] = useState(openaiApiKey);
-  const [showApiKey, setShowApiKey] = useState(false);
+  const [selectedProvider, setSelectedProvider] = useState<AIProvider>(aiProvider);
+  const [apiKeys, setApiKeys] = useState({
+    openai: openaiApiKey,
+    anthropic: anthropicApiKey,
+    deepseek: deepseekApiKey,
+  });
   const [selectedModel, setSelectedModel] = useState(whisperModel);
   const [modelChanged, setModelChanged] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -52,8 +65,16 @@ export default function Settings({ onClose }: SettingsProps) {
   }, [loadSettings]);
 
   useEffect(() => {
-    setApiKey(openaiApiKey);
-  }, [openaiApiKey]);
+    setSelectedProvider(aiProvider);
+  }, [aiProvider]);
+
+  useEffect(() => {
+    setApiKeys({
+      openai: openaiApiKey,
+      anthropic: anthropicApiKey,
+      deepseek: deepseekApiKey,
+    });
+  }, [openaiApiKey, anthropicApiKey, deepseekApiKey]);
 
   useEffect(() => {
     setSelectedModel(whisperModel);
@@ -71,10 +92,23 @@ export default function Settings({ onClose }: SettingsProps) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose]);
 
-  const handleSaveApiKey = () => {
-    if (apiKey !== openaiApiKey) {
-      setOpenaiApiKey(apiKey);
+  const handleSaveApiKey = (provider: AIProvider, key: string) => {
+    switch (provider) {
+      case "openai":
+        if (key !== openaiApiKey) setOpenaiApiKey(key);
+        break;
+      case "anthropic":
+        if (key !== anthropicApiKey) setAnthropicApiKey(key);
+        break;
+      case "deepseek":
+        if (key !== deepseekApiKey) setDeepseekApiKey(key);
+        break;
     }
+  };
+
+  const handleProviderChange = (provider: AIProvider) => {
+    setSelectedProvider(provider);
+    setAIProvider(provider);
   };
 
   const handleModelChange = (model: "tiny" | "base" | "small") => {
@@ -176,43 +210,28 @@ export default function Settings({ onClose }: SettingsProps) {
         </div>
 
         <div className="settings-content">
-          {/* OpenAI API Key */}
+          {/* AI Provider Selection */}
           <div className="settings-section">
-            <h3>AI Summarization</h3>
+            <h3>AI Provider</h3>
             <p className="settings-description">
-              Enter your OpenAI API key to enable AI-powered meeting summaries.
-              Your key is stored locally and never sent anywhere except OpenAI's API.
+              Choose your preferred AI provider for summaries and chat. Your API key is stored locally and only sent to your chosen provider.
             </p>
-            <div className="settings-field">
-              <label>OpenAI API Key</label>
-              <div className="api-key-input-wrapper">
-                <input
-                  type={showApiKey ? "text" : "password"}
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  onBlur={handleSaveApiKey}
-                  placeholder="sk-..."
-                  className="settings-input"
-                />
-                <button
-                  className="show-api-key-btn"
-                  onClick={() => setShowApiKey(!showApiKey)}
-                  type="button"
-                >
-                  {showApiKey ? "Hide" : "Show"}
-                </button>
-              </div>
-              <p className="settings-hint">
-                Get your API key from{" "}
-                <a
-                  href="https://platform.openai.com/api-keys"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  platform.openai.com/api-keys
-                </a>
-              </p>
-            </div>
+            <AIProviderSelector
+              selectedProvider={selectedProvider}
+              onProviderChange={handleProviderChange}
+            />
+          </div>
+
+          {/* API Key Input */}
+          <div className="settings-section">
+            <APIKeyInput
+              provider={selectedProvider}
+              value={apiKeys[selectedProvider]}
+              onChange={(value) =>
+                setApiKeys((prev) => ({ ...prev, [selectedProvider]: value }))
+              }
+              onSave={() => handleSaveApiKey(selectedProvider, apiKeys[selectedProvider])}
+            />
           </div>
 
           {/* Whisper Model Selection */}

@@ -1643,3 +1643,104 @@ body {
 .confirm-delete:hover {
     background: #ff2d1f;
 }
+
+/* ── AI Provider Selector ── */
+.ai-provider-selector {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.provider-buttons {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+}
+
+.provider-button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 16px 12px;
+    border: 1.5px solid var(--sidebar-divider);
+    border-radius: 8px;
+    background: white;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.provider-button:hover {
+    border-color: var(--primary);
+    background: rgba(253, 50, 0, 0.02);
+}
+
+.provider-button.active {
+    border-color: var(--primary);
+    background: rgba(253, 50, 0, 0.06);
+}
+
+.provider-logo {
+    width: 32px;
+    height: 32px;
+    object-fit: contain;
+}
+
+.provider-name {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--editor-text);
+}
+
+.provider-button.active .provider-name {
+    color: var(--primary);
+}
+
+/* ── API Key Input ── */
+.api-key-input-container {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.api-key-input-group {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.api-key-input-group .settings-input {
+    flex: 1;
+    padding-right: 40px;
+}
+
+.toggle-visibility-btn {
+    position: absolute;
+    right: 8px;
+    padding: 6px;
+    border: none;
+    background: transparent;
+    color: var(--editor-text-secondary);
+    cursor: pointer;
+    border-radius: 4px;
+    transition: background 0.15s;
+}
+
+.toggle-visibility-btn:hover {
+    background: rgba(0, 0, 0, 0.05);
+}
+
+.api-key-hint {
+    font-size: 12px;
+    color: var(--editor-text-secondary);
+    margin: 0;
+}
+
+.api-key-link {
+    color: var(--primary);
+    text-decoration: none;
+}
+
+.api-key-link:hover {
+    text-decoration: underline;
+}
