@@ -1854,6 +1854,27 @@ body {
   font-weight: 400;
 }
 
+.chat-provider-select {
+  font-size: 11px;
+  color: #fd3200;
+  font-weight: 500;
+  background: transparent;
+  border: none;
+  outline: none;
+  cursor: pointer;
+  padding: 0;
+  margin: 0;
+  font-family: inherit;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+}
+
+.chat-provider-select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .chat-panel-btn {
   width: 24px;
   height: 24px;
