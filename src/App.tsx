@@ -14,8 +14,13 @@ export default function App() {
     init();
     loadSettings();
     
-    // Request microphone permission on startup to trigger the dialog
-    // This is required for ScreenCaptureKit even when only capturing system audio
+    // Request permissions on startup to trigger the dialogs on first launch
+    // Screen recording permission is required for ScreenCaptureKit
+    invoke("request_screen_recording_permission").catch((err) => {
+      console.error("Screen recording permission request:", err);
+    });
+    
+    // Microphone permission is also required even when only capturing system audio
     invoke("request_microphone_permission").catch(console.error);
   }, [init, loadSettings]);
 

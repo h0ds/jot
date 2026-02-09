@@ -270,10 +270,44 @@ fn check_screen_recording_permission_internal() -> bool {
     permissions::check_screen_recording_permission() == permissions::AuthorizationStatus::Authorized
 }
 
-/// Request screen recording permission (opens System Preferences)
+/// Request screen recording permission (triggers system dialog on first launch)
 #[tauri::command]
-async fn request_screen_recording_permission() -> Result<String, String> {
-    Ok("Please enable Screen Recording permission in System Settings > Privacy & Security > Screen Recording".into())
+async fn request_screen_recording_permission() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        eprintln!("🖥️ Requesting screen recording permission...");
+        let granted = permissions::request_screen_recording_permission();
+        if granted {
+            eprintln!("✅ Screen recording permission granted");
+            Ok(())
+        } else {
+            eprintln!("⚠️ Screen recording permission denied or dialog dismissed");
+            Err("Screen Recording permission is required. Please enable it in System Settings.".into())
+        }
+    }
+    
+    #[cfg(not(target_os = "macos"))]
+    Ok(())
+}
+
+/// Open System Settings to Screen Recording permission page
+#[tauri::command]
+async fn open_screen_recording_settings() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use std::process::Command;
+        
+        // Open System Settings to Screen Recording page
+        Command::new("open")
+            .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+            .spawn()
+            .map_err(|e| format!("Failed to open System Settings: {}", e))?;
+        
+        Ok(())
+    }
+    
+    #[cfg(not(target_os = "macos"))]
+    Ok(())
 }
 
 /// Request microphone permission by attempting to enumerate audio devices
@@ -713,6 +747,7 @@ pub fn run() {
             init_transcriber,
             // Permissions
             request_screen_recording_permission,
+            open_screen_recording_settings,
             request_microphone_permission,
             // Recording
             start_recording,
