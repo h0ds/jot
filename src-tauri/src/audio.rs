@@ -194,6 +194,16 @@ pub fn start_recording(output_dir: PathBuf, config: RecordingConfig) -> Result<S
         return Err("At least one audio source must be enabled".into());
     }
 
+    // Clean up any lingering resources from previous recordings
+    {
+        let mut stream_lock = RECORDING.stream.lock().unwrap();
+        if let Some(old_stream) = stream_lock.take() {
+            let _ = old_stream.stop_capture();
+            drop(old_stream);
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+
     // Generate a unique recording ID
     let recording_id = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
 
@@ -283,11 +293,17 @@ pub fn stop_recording() -> Result<RecordingResult, String> {
         return Err("Not recording".into());
     }
 
-    // Stop the stream
+    // Stop the stream and ensure proper cleanup
     if let Some(stream) = RECORDING.stream.lock().unwrap().take() {
         stream
             .stop_capture()
             .map_err(|e| format!("Failed to stop capture: {:?}", e))?;
+
+        // Explicitly drop the stream to release ScreenCaptureKit resources
+        drop(stream);
+
+        // Give macOS a moment to fully release the audio device
+        std::thread::sleep(std::time::Duration::from_millis(100));
     }
 
     let config = RECORDING.get_config();
