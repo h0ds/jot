@@ -311,36 +311,26 @@ impl Transcriber {
             .map_err(|e| format!("Transcription failed: {:?}", e))?;
 
         // Extract segments
-        let num_segments = state
-            .full_n_segments()
-            .map_err(|e| format!("Failed to get segment count: {:?}", e))?;
+        let num_segments = state.full_n_segments();
 
         let mut segments = Vec::new();
         let mut full_text = String::new();
 
         for i in 0..num_segments {
-            let start_ms = state
-                .full_get_segment_t0(i)
-                .map_err(|e| format!("Failed to get segment start: {:?}", e))?
-                as i64
-                * 10;
-            let end_ms = state
-                .full_get_segment_t1(i)
-                .map_err(|e| format!("Failed to get segment end: {:?}", e))?
-                as i64
-                * 10;
-            let text = state
-                .full_get_segment_text(i)
-                .map_err(|e| format!("Failed to get segment text: {:?}", e))?;
+            if let Some(segment) = state.get_segment(i) {
+                let start_ms = segment.start_timestamp();
+                let end_ms = segment.end_timestamp();
+                let text = segment.to_str().unwrap_or("");
 
-            if !text.trim().is_empty() {
-                segments.push(TranscriptionSegment {
-                    start_ms,
-                    end_ms,
-                    text: text.trim().to_string(),
-                });
-                full_text.push_str(text.trim());
-                full_text.push(' ');
+                if !text.trim().is_empty() {
+                    segments.push(TranscriptionSegment {
+                        start_ms,
+                        end_ms,
+                        text: text.trim().to_string(),
+                    });
+                    full_text.push_str(text.trim());
+                    full_text.push(' ');
+                }
             }
         }
 
