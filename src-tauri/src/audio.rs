@@ -235,14 +235,27 @@ pub fn start_recording(output_dir: PathBuf, config: RecordingConfig) -> Result<S
 
     // Enable system audio capture if requested
     if config.capture_system_audio {
+        eprintln!("🔊 Enabling system audio capture");
         stream_config = stream_config.with_captures_audio(true);
     }
 
     // Enable microphone capture on macOS 15+ if requested
     #[cfg(feature = "macos_15_0")]
     if config.capture_microphone {
+        eprintln!("🎤 Enabling microphone capture (macOS 15+)");
         stream_config = stream_config.with_captures_microphone(true);
     }
+
+    #[cfg(not(feature = "macos_15_0"))]
+    if config.capture_microphone {
+        eprintln!("⚠️ Microphone capture requested but macos_15_0 feature not enabled");
+    }
+
+    eprintln!("📋 Stream config: width=1, height=1, sample_rate=16000, channels=1");
+    eprintln!(
+        "📋 Capture flags: system_audio={}, microphone={}",
+        config.capture_system_audio, config.capture_microphone
+    );
 
     // Create collectors for each audio source
     let system_collector = Arc::new(AudioCollector::new(16000, 1));
@@ -257,12 +270,15 @@ pub fn start_recording(output_dir: PathBuf, config: RecordingConfig) -> Result<S
     };
 
     // Create and start the stream
+    eprintln!("🚀 Creating SCStream...");
     let mut stream = SCStream::new(&filter, &stream_config);
 
     if config.capture_system_audio {
+        eprintln!("🔌 Adding audio output handler...");
         stream.add_output_handler(handler, SCStreamOutputType::Audio);
     }
 
+    eprintln!("▶️ Starting capture...");
     stream
         .start_capture()
         .map_err(|e| {
@@ -272,12 +288,14 @@ pub fn start_recording(output_dir: PathBuf, config: RecordingConfig) -> Result<S
             // Provide user-friendly error messages for common issues
             if error_str.contains("permission") || error_str.contains("denied") {
                 "Screen Recording permission is required. Please enable it in System Settings > Privacy & Security > Screen Recording, then restart Jot.".to_string()
-            } else if error_str.contains("Stream") || error_str.contains("stream") {
-                format!("Failed to start audio capture.\n\nDetailed error: {}\n\nThis usually means:\n• Screen Recording permission is not granted\n• Another app is using ScreenCaptureKit\n• System audio device is not available\n\nTry restarting Jot or your Mac.", error_str)
+            } else if error_str.contains("Stream") || error_str.contains("stream") || error_str.contains("StartFailed") {
+                "Failed to start audio capture.\n\nMake sure BOTH permissions are granted:\n1. Screen Recording (System Settings > Privacy & Security > Screen Recording)\n2. Microphone (System Settings > Privacy & Security > Microphone)\n\nAfter granting permissions, RESTART Jot for changes to take effect.".to_string()
             } else {
                 format!("Failed to start capture: {}. Please check System Settings > Privacy & Security > Screen Recording.", error_str)
             }
         })?;
+
+    eprintln!("✅ Capture started successfully!");
 
     // Store state
     RECORDING.is_recording.store(true, Ordering::Relaxed);
