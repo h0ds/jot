@@ -212,17 +212,33 @@ pub fn start_recording(output_dir: PathBuf, config: RecordingConfig) -> Result<S
     // Check screen recording permission BEFORE calling SCShareableContent::get()
     // This prevents the permission dialog from appearing every time
     let permission_status = permissions::check_screen_recording_permission();
-    if permission_status != permissions::AuthorizationStatus::Authorized {
-        eprintln!(
-            "❌ Screen Recording permission not granted (status: {:?})",
-            permission_status
-        );
-        return Err(
-            "Screen Recording permission not granted. Please enable it in System Settings > Privacy & Security > Screen Recording, then restart the app.".to_string()
-        );
-    }
 
-    eprintln!("✅ Screen Recording permission confirmed");
+    // If CGPreflightScreenCaptureAccess says denied, try SCShareableContent::get() as fallback
+    // because sometimes the system permission state hasn't synced yet
+    if permission_status != permissions::AuthorizationStatus::Authorized {
+        eprintln!("⚠️ CGPreflightScreenCaptureAccess returned false, trying SCShareableContent::get() as fallback...");
+
+        // Try to get shareable content - if this succeeds, permission is actually granted
+        match screencapturekit::prelude::SCShareableContent::get() {
+            Ok(_) => {
+                eprintln!(
+                    "✅ SCShareableContent::get() succeeded - permission is actually granted"
+                );
+                // Permission is granted, continue with recording
+            }
+            Err(e) => {
+                eprintln!(
+                    "❌ Both permission checks failed - permission definitely not granted (error: {:?})",
+                    e
+                );
+                return Err(
+                    "Screen Recording permission not granted. Please enable it in System Settings > Privacy & Security > Screen Recording, then restart the app.".to_string()
+                );
+            }
+        }
+    } else {
+        eprintln!("✅ Screen Recording permission confirmed via CGPreflightScreenCaptureAccess");
+    }
 
     // Get available content (requires screen recording permission)
     let content = SCShareableContent::get()
