@@ -1833,6 +1833,129 @@ body {
   backdrop-filter: blur(20px);
 }
 
+/* Chat History Dropdown */
+.chat-history-dropdown {
+  position: absolute;
+  top: 56px;
+  right: 16px;
+  width: 280px;
+  background: white;
+  border-radius: 10px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12);
+  border: 0.5px solid rgba(0, 0, 0, 0.08);
+  z-index: 1000;
+  overflow: hidden;
+}
+
+.chat-history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 0.5px solid rgba(0, 0, 0, 0.08);
+  background: rgba(242, 241, 240, 0.5);
+}
+
+.chat-history-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1d1d1f;
+  letter-spacing: -0.01em;
+}
+
+.chat-history-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  color: #86868b;
+  cursor: pointer;
+  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.chat-history-close:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: #1d1d1f;
+}
+
+.chat-history-empty {
+  padding: 32px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: #86868b;
+}
+
+.chat-history-list {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.chat-history-item {
+  padding: 12px 14px;
+  border-bottom: 0.5px solid rgba(0, 0, 0, 0.06);
+  cursor: pointer;
+  transition: background-color 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.chat-history-item:last-child {
+  border-bottom: none;
+}
+
+.chat-history-item:hover {
+  background: rgba(253, 50, 0, 0.04);
+}
+
+.chat-history-item-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: #1d1d1f;
+  margin-bottom: 4px;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-history-item-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.chat-history-item-date {
+  font-size: 11px;
+  color: #86868b;
+}
+
+.chat-history-item-delete {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  color: #86868b;
+  cursor: pointer;
+  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  opacity: 0;
+}
+
+.chat-history-item:hover .chat-history-item-delete {
+  opacity: 1;
+}
+
+.chat-history-item-delete:hover {
+  background: rgba(255, 59, 48, 0.1);
+  color: #ff3b30;
+}
+
+
 .chat-panel-icon {
   display: none;
 }

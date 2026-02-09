@@ -44,6 +44,18 @@ export async function initSchema(): Promise<void> {
   } catch {
     // Column already exists — ignore
   }
+  
+  // Create chat_sessions table for storing multiple chat histories per note
+  await conn.execute(`
+    CREATE TABLE IF NOT EXISTS chat_sessions (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      note_id     INTEGER NOT NULL,
+      title       TEXT NOT NULL DEFAULT 'Untitled Chat',
+      messages    TEXT NOT NULL,
+      created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE
+    )
+  `);
 }
 
 /** Return all notes, pinned first, then most recently updated. */
@@ -130,6 +142,46 @@ export async function togglePin(id: number): Promise<number> {
   );
   return rows[0].is_pinned;
 }
+
+/** Chat session interface */
+export interface ChatSession {
+  id: number;
+  note_id: number;
+  title: string;
+  messages: string;
+  created_at: string;
+}
+
+/** Save a new chat session */
+export async function saveChatSession(
+  noteId: number,
+  title: string,
+  messages: string
+): Promise<number> {
+  const conn = await getDb();
+  const result = await conn.execute(
+    `INSERT INTO chat_sessions (note_id, title, messages) VALUES ($1, $2, $3)`,
+    [noteId, title, messages]
+  );
+  return result.lastInsertId ?? 0;
+}
+
+/** Get all chat sessions for a note */
+export async function getChatSessions(noteId: number): Promise<ChatSession[]> {
+  const conn = await getDb();
+  const rows = await conn.select<ChatSession[]>(
+    `SELECT * FROM chat_sessions WHERE note_id = $1 ORDER BY created_at DESC`,
+    [noteId]
+  );
+  return rows;
+}
+
+/** Delete a chat session */
+export async function deleteChatSession(id: number): Promise<void> {
+  const conn = await getDb();
+  await conn.execute("DELETE FROM chat_sessions WHERE id = $1", [id]);
+}
+
 
 /** Duplicate a note. Returns the new note. */
 export async function duplicateNote(id: number): Promise<Note> {

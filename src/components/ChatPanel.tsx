@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect } from "react";
-import { Send, X, Minimize2, RotateCcw } from "lucide-react";
+import { Send, X, Minimize2, RotateCcw, History, Trash2 } from "lucide-react";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { chatWithNote } from "../lib/ai/chat";
-import { updateNoteChatHistory } from "../lib/db";
+import { updateNoteChatHistory, saveChatSession, getChatSessions, deleteChatSession, type ChatSession } from "../lib/db";
 import type { AIProvider } from "../lib/ai/types";
 import jotLogo from "../assets/jot.png";
 
@@ -33,6 +33,8 @@ export default function ChatPanel({ noteId, noteContent, chatHistory, onClose, o
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -61,7 +63,20 @@ export default function ChatPanel({ noteId, noteContent, chatHistory, onClose, o
     } else {
       setMessages([]);
     }
+    
+    // Load chat sessions for this note
+    loadChatSessions();
   }, [noteId, chatHistory]);
+  
+  // Load available chat sessions
+  const loadChatSessions = async () => {
+    try {
+      const sessions = await getChatSessions(noteId);
+      setChatSessions(sessions);
+    } catch (error) {
+      console.error("Failed to load chat sessions:", error);
+    }
+  };
 
   // Save chat history whenever messages change
   useEffect(() => {
@@ -210,9 +225,48 @@ export default function ChatPanel({ noteId, noteContent, chatHistory, onClose, o
   };
 
   const handleNewChat = async () => {
+    // Save current conversation as a session if it has messages
+    if (messages.length > 0) {
+      try {
+        // Generate title from first user message
+        const firstUserMsg = messages.find(m => m.role === "user");
+        const title = firstUserMsg 
+          ? firstUserMsg.content.slice(0, 50) + (firstUserMsg.content.length > 50 ? "..." : "")
+          : "Untitled Chat";
+        
+        await saveChatSession(noteId, title, JSON.stringify(messages));
+        await loadChatSessions();
+      } catch (error) {
+        console.error("Failed to save chat session:", error);
+      }
+    }
+    
     setMessages([]);
     await updateNoteChatHistory(noteId, null);
     inputRef.current?.focus();
+  };
+  
+  const handleRestoreSession = async (session: ChatSession) => {
+    try {
+      const parsed = JSON.parse(session.messages);
+      if (Array.isArray(parsed)) {
+        setMessages(parsed);
+        await updateNoteChatHistory(noteId, session.messages);
+        setShowHistory(false);
+      }
+    } catch (error) {
+      console.error("Failed to restore session:", error);
+    }
+  };
+  
+  const handleDeleteSession = async (sessionId: number, e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      await deleteChatSession(sessionId);
+      await loadChatSessions();
+    } catch (error) {
+      console.error("Failed to delete session:", error);
+    }
   };
 
   return (
@@ -249,6 +303,16 @@ export default function ChatPanel({ noteId, noteContent, chatHistory, onClose, o
           </div>
         </div>
         <div className="flex items-center gap-1">
+          {chatSessions.length > 0 && (
+            <button
+              onClick={() => setShowHistory(!showHistory)}
+              className="chat-panel-btn"
+              aria-label="Chat history"
+              title="View Past Chats"
+            >
+              <History size={16} />
+            </button>
+          )}
           {messages.length > 0 && (
             <button
               onClick={handleNewChat}
@@ -275,6 +339,50 @@ export default function ChatPanel({ noteId, noteContent, chatHistory, onClose, o
           </button>
         </div>
       </div>
+
+      {/* Chat History Dropdown */}
+      {showHistory && !isMinimized && (
+        <div className="chat-history-dropdown">
+          <div className="chat-history-header">
+            <span className="chat-history-title">Past Conversations</span>
+            <button onClick={() => setShowHistory(false)} className="chat-history-close">
+              <X size={14} />
+            </button>
+          </div>
+          {chatSessions.length === 0 ? (
+            <div className="chat-history-empty">No past conversations</div>
+          ) : (
+            <div className="chat-history-list">
+              {chatSessions.map((session) => (
+                <div
+                  key={session.id}
+                  className="chat-history-item"
+                  onClick={() => handleRestoreSession(session)}
+                >
+                  <div className="chat-history-item-title">{session.title}</div>
+                  <div className="chat-history-item-meta">
+                    <span className="chat-history-item-date">
+                      {new Date(session.created_at).toLocaleDateString(undefined, {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: 'numeric',
+                        minute: '2-digit'
+                      })}
+                    </span>
+                    <button
+                      onClick={(e) => handleDeleteSession(session.id, e)}
+                      className="chat-history-item-delete"
+                      title="Delete"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Messages */}
       {!isMinimized && (
