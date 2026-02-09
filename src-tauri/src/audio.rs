@@ -260,11 +260,14 @@ pub fn start_recording(output_dir: PathBuf, config: RecordingConfig) -> Result<S
         .build();
 
     // Configure for audio capture with minimal video
+    // Note: Even for audio-only capture, ScreenCaptureKit requires valid video dimensions
     let mut stream_config = SCStreamConfiguration::new()
-        .with_width(1)
-        .with_height(1)
+        .with_width(16) // Minimum viable width (was 1)
+        .with_height(16) // Minimum viable height (was 1)
         .with_sample_rate(16000) // 16kHz for Whisper compatibility
         .with_channel_count(1); // Mono for Whisper
+
+    eprintln!("📋 Initial config: width=16, height=16, sample_rate=16000, channels=1");
 
     // Enable system audio capture if requested
     if config.capture_system_audio {
@@ -284,9 +287,8 @@ pub fn start_recording(output_dir: PathBuf, config: RecordingConfig) -> Result<S
         eprintln!("⚠️ Microphone capture requested but macos_15_0 feature not enabled");
     }
 
-    eprintln!("📋 Stream config: width=1, height=1, sample_rate=16000, channels=1");
     eprintln!(
-        "📋 Capture flags: system_audio={}, microphone={}",
+        "📋 Final capture flags: system_audio={}, microphone={}",
         config.capture_system_audio, config.capture_microphone
     );
 

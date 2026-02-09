@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, lazy, Suspense, memo } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Highlight from "@tiptap/extension-highlight";
@@ -419,15 +420,21 @@ export default function Editor() {
   }): string => {
     if (transcript.segments.length === 0) return "";
 
-    let html = "<h2>Meeting Transcript</h2>";
+    let html = "";
     
     // Sort segments by timestamp
     const sorted = [...transcript.segments].sort((a, b) => a.start_ms - b.start_ms);
     
     for (const segment of sorted) {
       const timestamp = formatTimestamp(segment.start_ms);
-      const label = segment.speaker === "you" ? "You" : "Participants";
-      html += `<p><strong>[${timestamp}] ${label}:</strong> ${segment.text.trim()}</p>`;
+      const isYou = segment.speaker === "you";
+      
+      // Highlight non-system audio (your voice) with yellow background
+      if (isYou) {
+        html += `<p><mark data-color="#fddd5c" style="background-color: #fddd5c; color: inherit;"><strong>[${timestamp}]</strong> ${segment.text.trim()}</mark></p>`;
+      } else {
+        html += `<p><strong>[${timestamp}]</strong> ${segment.text.trim()}</p>`;
+      }
     }
 
     return html;
@@ -964,7 +971,7 @@ export default function Editor() {
             </div>
             {activeNote.audio_path && (
               <div className="audio-player-container">
-                <audio controls className="audio-player" src={`asset://localhost/${activeNote.audio_path}`}>
+                <audio controls className="audio-player" src={convertFileSrc(activeNote.audio_path)}>
                   Your browser does not support the audio element.
                 </audio>
               </div>
