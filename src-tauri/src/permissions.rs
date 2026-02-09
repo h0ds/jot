@@ -19,9 +19,13 @@ extern "C" {
 pub fn check_screen_recording_permission() -> AuthorizationStatus {
     unsafe {
         // CGPreflightScreenCaptureAccess is a C function, not Objective-C
-        if CGPreflightScreenCaptureAccess() {
+        let result = CGPreflightScreenCaptureAccess();
+        eprintln!("🔍 CGPreflightScreenCaptureAccess() returned: {}", result);
+        if result {
+            eprintln!("✅ Screen Recording permission check: Authorized");
             AuthorizationStatus::Authorized
         } else {
+            eprintln!("❌ Screen Recording permission check: Denied");
             AuthorizationStatus::Denied
         }
     }
