@@ -1798,7 +1798,7 @@ body {
   right: 20px;
   width: 360px;
   max-height: 580px;
-  background: gainsboro;
+  background: rgba(255, 255, 255, 0.98);
   backdrop-filter: blur(40px) saturate(180%);
   border-radius: 16px;
   display: flex;
@@ -1920,7 +1920,7 @@ body {
   width: 52px;
   height: 52px;
   border-radius: 14px;
-  background: rgba(253, 50, 0, 0.08);
+  background: rgba(253, 50, 0, 0.06);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1992,11 +1992,10 @@ body {
   background: #fd3200;
   color: white;
   border-bottom-right-radius: 6px;
-  border-color: rgba(253, 50, 0, 0.4);
 }
 
 .chat-message.assistant .chat-message-bubble {
-  background: rgba(249, 249, 249, 0.6);
+  background: rgba(0, 0, 0, 0.04);
   color: #1d1d1f;
   border-bottom-left-radius: 6px;
 }
