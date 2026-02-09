@@ -551,42 +551,50 @@ export default function Editor() {
           <ToolbarButton
             icon={<Undo size={15} />}
             onClick={() => editor?.chain().focus().undo().run()}
+            title="Undo"
           />
           <ToolbarButton
             icon={<Redo size={15} />}
             onClick={() => editor?.chain().focus().redo().run()}
+            title="Redo"
           />
           <div className="toolbar-separator" />
           <ToolbarButton
             icon={<Heading1 size={15} />}
             active={editor?.isActive("heading", { level: 1 })}
             onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()}
+            title="Heading 1"
           />
           <ToolbarButton
             icon={<Heading2 size={15} />}
             active={editor?.isActive("heading", { level: 2 })}
             onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
+            title="Heading 2"
           />
           <div className="toolbar-separator" />
           <ToolbarButton
             icon={<Bold size={15} />}
             active={editor?.isActive("bold")}
             onClick={() => editor?.chain().focus().toggleBold().run()}
+            title="Bold"
           />
           <ToolbarButton
             icon={<Italic size={15} />}
             active={editor?.isActive("italic")}
             onClick={() => editor?.chain().focus().toggleItalic().run()}
+            title="Italic"
           />
           <ToolbarButton
             icon={<UnderlineIcon size={15} />}
             active={editor?.isActive("underline")}
             onClick={() => editor?.chain().focus().toggleUnderline().run()}
+            title="Underline"
           />
           <ToolbarButton
             icon={<Strikethrough size={15} />}
             active={editor?.isActive("strike")}
             onClick={() => editor?.chain().focus().toggleStrike().run()}
+            title="Strikethrough"
           />
           <div className="highlight-button-wrapper" ref={highlightButtonRef}>
             <ToolbarButton
@@ -596,6 +604,7 @@ export default function Editor() {
               onMouseDown={handleHighlightMouseDown}
               onMouseUp={handleHighlightMouseUp}
               onMouseLeave={handleHighlightMouseUp}
+              title="Highlight"
             />
             {showColorPalette && (
               <div className="color-palette">
@@ -616,26 +625,31 @@ export default function Editor() {
             icon={<List size={15} />}
             active={editor?.isActive("bulletList")}
             onClick={() => editor?.chain().focus().toggleBulletList().run()}
+            title="Bullets"
           />
           <ToolbarButton
             icon={<ListOrdered size={15} />}
             active={editor?.isActive("orderedList")}
             onClick={() => editor?.chain().focus().toggleOrderedList().run()}
+            title="Numbered"
           />
           <ToolbarButton
             icon={<ListChecks size={15} />}
             active={editor?.isActive("taskList")}
             onClick={() => editor?.chain().focus().toggleTaskList().run()}
+            title="Checklist"
           />
           <ToolbarButton
             icon={<Quote size={15} />}
             active={editor?.isActive("blockquote")}
             onClick={() => editor?.chain().focus().toggleBlockquote().run()}
+            title="Quote"
           />
           <ToolbarButton
             icon={<Code size={15} />}
             active={editor?.isActive("codeBlock")}
             onClick={() => editor?.chain().focus().toggleCodeBlock().run()}
+            title="Code"
           />
 
           {/* Right side — record + summarize + chat + delete */}
@@ -654,13 +668,13 @@ export default function Editor() {
                   icon={<Sparkles size={15} />}
                   onClick={handleSummarize}
                   disabled={isSummarizing || isRecording || isTranscribing}
-                  title={isSummarizing ? "Summarizing..." : "Summarize transcript with AI"}
+                  title={isSummarizing ? "Summarizing..." : "Summarize"}
                 />
                 <ToolbarButton
                   icon={<MessageSquare size={15} />}
                   active={showChatPanel}
                   onClick={() => setShowChatPanel(!showChatPanel)}
-                  title="Chat with note"
+                  title="Chat"
                 />
               </>
             )}
@@ -669,7 +683,7 @@ export default function Editor() {
               onClick={() => {
                 if (activeNoteId != null) deleteNote(activeNoteId);
               }}
-              title="Delete note"
+              title="Delete"
             />
           </div>
         </div>
