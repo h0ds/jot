@@ -27,10 +27,10 @@ export const AI_PROVIDERS: Record<string, AIProviderConfig> = {
   },
   moonshot: {
     id: "moonshot",
-    name: "Moonshot AI",
+    name: "Moonshot",
     apiKeyLabel: "Moonshot API Key",
-    models: ["kimi-k2.5"],
-    defaultModel: "kimi-k2.5",
+    models: ["moonshot-v1-8k", "moonshot-v1-32k", "moonshot-v1-128k"],
+    defaultModel: "moonshot-v1-8k",
     endpoint: "https://api.moonshot.cn/v1/chat/completions",
   },
 };
