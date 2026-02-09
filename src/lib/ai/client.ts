@@ -51,10 +51,20 @@ async function callOpenAICompatible(
   }
 
   const data = await response.json();
+  
+  // Debug: Log full response for troubleshooting
+  console.log("API Response:", {
+    endpoint,
+    model: request.model,
+    choices: data.choices,
+    hasContent: !!data.choices?.[0]?.message?.content,
+  });
+  
   const content = data.choices?.[0]?.message?.content;
 
   if (!content) {
-    throw new Error("No response from API");
+    console.error("No content in API response:", JSON.stringify(data, null, 2));
+    throw new Error("No response from API - check console for details");
   }
 
   return {
