@@ -209,13 +209,16 @@ pub fn start_recording(output_dir: PathBuf, config: RecordingConfig) -> Result<S
 
     // Get available content (requires screen recording permission)
     let content = SCShareableContent::get()
-        .map_err(|e| format!("Failed to get shareable content: {:?}. Make sure Screen Recording permission is granted.", e))?;
+        .map_err(|e| {
+            let error_str = format!("{:?}", e);
+            eprintln!("❌ Failed to get shareable content: {}", error_str);
+            format!("Failed to get shareable content: {}. Make sure Screen Recording permission is granted in System Settings > Privacy & Security > Screen Recording.", error_str)
+        })?;
 
-    let display = content
-        .displays()
-        .into_iter()
-        .next()
-        .ok_or("No displays found")?;
+    let display = content.displays().into_iter().next().ok_or_else(|| {
+        eprintln!("❌ No displays found");
+        "No displays found".to_string()
+    })?;
 
     // Create filter for the display (required even for audio-only capture)
     let filter = SCContentFilter::create()
@@ -264,12 +267,13 @@ pub fn start_recording(output_dir: PathBuf, config: RecordingConfig) -> Result<S
         .start_capture()
         .map_err(|e| {
             let error_str = format!("{:?}", e);
+            eprintln!("❌ ScreenCaptureKit error (detailed): {}", error_str);
             
             // Provide user-friendly error messages for common issues
             if error_str.contains("permission") || error_str.contains("denied") {
                 "Screen Recording permission is required. Please enable it in System Settings > Privacy & Security > Screen Recording, then restart Jot.".to_string()
             } else if error_str.contains("Stream") || error_str.contains("stream") {
-                "Failed to start audio capture. This usually means:\n• Screen Recording permission is not granted\n• Another app is using ScreenCaptureKit\n• System audio device is not available\n\nTry restarting Jot or your Mac.".to_string()
+                format!("Failed to start audio capture.\n\nDetailed error: {}\n\nThis usually means:\n• Screen Recording permission is not granted\n• Another app is using ScreenCaptureKit\n• System audio device is not available\n\nTry restarting Jot or your Mac.", error_str)
             } else {
                 format!("Failed to start capture: {}. Please check System Settings > Privacy & Security > Screen Recording.", error_str)
             }
