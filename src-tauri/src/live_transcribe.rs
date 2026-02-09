@@ -320,11 +320,34 @@ fn process_final_chunks(min_samples: usize) {
     }
 }
 
+/// Check if audio samples are mostly silent (below threshold)
+fn is_audio_silent(samples: &[f32], threshold: f32) -> bool {
+    if samples.is_empty() {
+        return true;
+    }
+
+    // Calculate RMS (root mean square) energy
+    let sum_squares: f32 = samples.iter().map(|s| s * s).sum();
+    let rms = (sum_squares / samples.len() as f32).sqrt();
+
+    // Also check peak amplitude
+    let peak = samples.iter().map(|s| s.abs()).fold(0.0f32, f32::max);
+
+    // Consider silent if both RMS and peak are below threshold
+    rms < threshold && peak < (threshold * 3.0)
+}
+
 /// Transcribe raw samples using the global transcriber
 fn transcribe_samples(
     samples: &[f32],
     _sample_rate: u32,
 ) -> Result<Vec<transcribe::TranscriptionSegment>, String> {
+    // Skip transcription if audio is mostly silent (saves CPU and avoids "no speech" noise)
+    // Threshold: 0.01 = -40dB (very quiet background noise)
+    if is_audio_silent(samples, 0.01) {
+        return Ok(Vec::new()); // Return empty segments for silent audio
+    }
+
     // We need to save to a temp file because whisper-rs expects a file path
     // TODO: In the future, we could modify whisper-rs to accept raw samples
     let temp_dir = std::env::temp_dir();

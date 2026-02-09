@@ -50,6 +50,8 @@ interface LiveTranscriptSegment {
   end_ms: number;
   text: string;
   speaker: string;
+  isCleaned?: boolean; // Track if this segment has been cleaned
+  wasRecentlyUpdated?: boolean; // For animation
 }
 
 interface LiveTranscriptSinceResult {
@@ -76,6 +78,7 @@ interface RecordingStore {
   // Live transcript state
   liveSegments: LiveTranscriptSegment[];
   liveSegmentIndex: number; // Last fetched index for incremental updates
+  isCleaningLive: boolean; // Whether live cleanup is in progress
 
   // Last transcript (for insertion into editor)
   lastTranscript: TranscriptResult | null;
@@ -90,6 +93,14 @@ interface RecordingStore {
   requestPermission: () => Promise<void>;
   clearLiveSegments: () => void;
   clearRecordingError: () => void;
+  cleanupLiveSegments: (apiKey: string, provider: string) => Promise<void>;
+  updateCleanedSegmentsByTimestamp: (
+    indices: number[], 
+    originalSegments: LiveTranscriptSegment[], 
+    cleanedSegments: Array<{timestamp: string, speaker: string, text: string}>,
+    uncleanedSet: Set<number>
+  ) => void;
+  clearUpdateFlags: () => void;
 }
 
 // Module-level intervals (outside Zustand for cleaner types)
@@ -147,6 +158,7 @@ export const useRecordingStore = create<RecordingStore>((set, get) => ({
 
   liveSegments: [],
   liveSegmentIndex: 0,
+  isCleaningLive: false,
 
   lastTranscript: null,
   lastRecordingPaths: null,
@@ -285,8 +297,28 @@ export const useRecordingStore = create<RecordingStore>((set, get) => ({
     set({ isRecording: false });
 
     try {
-      // Stop live transcription (this will process any remaining audio)
-      invoke("stop_live_transcription").catch(console.error);
+      // Stop live transcription and wait for final chunks to be processed
+      try {
+        await invoke("stop_live_transcription");
+        
+        // Give it a moment to process the last audio chunks
+        await new Promise(resolve => setTimeout(resolve, 500));
+        
+        // Poll one more time to get any final segments
+        const finalResult = await invoke<LiveTranscriptSinceResult>("get_live_transcript_since", {
+          lastIndex: get().liveSegmentIndex,
+        });
+        
+        if (finalResult.segments.length > 0) {
+          console.log(`📝 Captured ${finalResult.segments.length} final segments after stop`);
+          set((state) => ({
+            liveSegments: [...state.liveSegments, ...finalResult.segments],
+            liveSegmentIndex: finalResult.total_count,
+          }));
+        }
+      } catch (e) {
+        console.error("Failed to finalize live transcription:", e);
+      }
 
       const result = await invoke<RecordingStopResult>("stop_recording");
 
@@ -307,7 +339,7 @@ export const useRecordingStore = create<RecordingStore>((set, get) => ({
           start_ms: s.start_ms,
           end_ms: s.end_ms,
           text: s.text,
-          speaker: s.speaker === "mic" ? "you" : "participants",
+          speaker: s.speaker,  // Keep "mic" and "system" as-is
         }));
 
         const systemText = currentLiveSegments
@@ -374,4 +406,148 @@ export const useRecordingStore = create<RecordingStore>((set, get) => ({
   clearRecordingError: () => {
     set({ recordingError: null });
   },
+
+  cleanupLiveSegments: async (apiKey: string, provider: string) => {
+    const state = get();
+    if (state.isCleaningLive || !state.isRecording) return;
+
+    // Find segments that haven't been cleaned yet
+    const uncleanedIndices: number[] = [];
+    
+    state.liveSegments.forEach((segment, index) => {
+      if (!segment.isCleaned) {
+        uncleanedIndices.push(index);
+      }
+    });
+
+    // Only clean if we have 3+ new segments (batching helps context)
+    if (uncleanedIndices.length < 3) return;
+
+    // Strategy: Include context window for better flow
+    // Take the last 5 cleaned segments + all uncleaned segments (up to 15 total)
+    const contextWindowSize = 5;
+    const maxBatchSize = 15;
+    
+    const firstUncleanedIdx = uncleanedIndices[0];
+    const contextStartIdx = Math.max(0, firstUncleanedIdx - contextWindowSize);
+    const lastUncleanedIdx = uncleanedIndices[Math.min(uncleanedIndices.length - 1, maxBatchSize - contextWindowSize - 1)];
+    
+    // Grab context + uncleaned segments
+    const segmentsToProcess = state.liveSegments.slice(contextStartIdx, lastUncleanedIdx + 1);
+    const actualIndices = Array.from({ length: segmentsToProcess.length }, (_, i) => contextStartIdx + i);
+    
+    // Track which are actually new (need cleaning)
+    const uncleanedInBatch = new Set(uncleanedIndices);
+
+    set({ isCleaningLive: true });
+
+    try {
+      // Import cleanup function
+      const { cleanupTranscript } = await import("../lib/ai/cleanup");
+      
+      // Format segments as text for cleaning (include context)
+      const batchText = segmentsToProcess
+        .map((s) => {
+          const timestamp = formatTime(s.start_ms);
+          const speaker = s.speaker === "mic" ? "You" : "Speaker";
+          return `[${timestamp}] ${speaker}: ${s.text}`;
+        })
+        .join("\n");
+
+      console.log(`🧹 Cleaning ${uncleanedIndices.length} new segments with ${contextWindowSize} context segments`);
+
+      const cleanedText = await cleanupTranscript({
+        provider: provider as any,
+        apiKey,
+        rawTranscript: batchText,
+      });
+
+      // Parse cleaned segments back and match by timestamp
+      const cleanedLines = cleanedText.split("\n").filter(line => line.trim());
+      const cleanedSegments = cleanedLines.map(line => {
+        // Extract timestamp, speaker, and text
+        const match = line.match(/\[(\d+:\d+)\]\s+(Speaker|You):\s*(.+)/);
+        if (match) {
+          return {
+            timestamp: match[1],
+            speaker: match[2].toLowerCase() === "you" ? "mic" : "system",
+            text: match[3].trim()
+          };
+        }
+        return null;
+      }).filter(Boolean) as Array<{timestamp: string, speaker: string, text: string}>;
+
+      // Match cleaned segments to original segments by timestamp
+      // If AI merged segments, multiple originals might map to one cleaned
+      get().updateCleanedSegmentsByTimestamp(actualIndices, segmentsToProcess, cleanedSegments, uncleanedInBatch);
+      
+    } catch (err) {
+      console.error("Failed to cleanup live segments:", err);
+    } finally {
+      set({ isCleaningLive: false });
+    }
+  },
+
+  updateCleanedSegmentsByTimestamp: (
+    indices: number[], 
+    originalSegments: LiveTranscriptSegment[], 
+    cleanedSegments: Array<{timestamp: string, speaker: string, text: string}>,
+    uncleanedSet: Set<number>
+  ) => {
+    set((state) => {
+      const newSegments = [...state.liveSegments];
+      
+      // Build a map of timestamp -> cleaned text
+      const cleanedMap = new Map<string, string>();
+      cleanedSegments.forEach(cleaned => {
+        cleanedMap.set(cleaned.timestamp, cleaned.text);
+      });
+      
+      // Update segments by matching timestamps
+      indices.forEach((idx, i) => {
+        const original = originalSegments[i];
+        const timestamp = formatTime(original.start_ms);
+        const cleanedText = cleanedMap.get(timestamp);
+        
+        if (cleanedText) {
+          // Found a cleaned version for this timestamp
+          newSegments[idx] = {
+            ...newSegments[idx],
+            text: cleanedText,
+            isCleaned: true,
+            wasRecentlyUpdated: uncleanedSet.has(idx),
+          };
+        } else if (uncleanedSet.has(idx)) {
+          // This segment was supposed to be cleaned but AI removed/merged it
+          // Mark it as cleaned anyway (it was merged into another segment)
+          console.log(`⚠️ Segment at ${timestamp} was merged by AI cleanup`);
+          newSegments[idx] = {
+            ...newSegments[idx],
+            isCleaned: true, // Mark as cleaned so we don't try again
+          };
+        }
+      });
+      
+      // Clear animation flags after a brief delay
+      setTimeout(() => {
+        get().clearUpdateFlags();
+      }, 500);
+      
+      return { liveSegments: newSegments };
+    });
+  },
+
+  clearUpdateFlags: () => {
+    set((state) => ({
+      liveSegments: state.liveSegments.map(s => ({ ...s, wasRecentlyUpdated: false }))
+    }));
+  },
 }));
+
+// Helper to format milliseconds as MM:SS
+function formatTime(ms: number): string {
+  const totalSeconds = Math.floor(ms / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+}

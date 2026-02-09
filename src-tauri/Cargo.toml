@@ -17,7 +17,7 @@ crate-type = ["lib", "cdylib", "staticlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["macos-private-api"] }
+tauri = { version = "2", features = ["protocol-asset", "macos-private-api"] }
 tauri-plugin-sql = { version = "2", features = ["sqlite"] }
 tauri-plugin-store = "2"
 tauri-plugin-fs = "2"
@@ -40,5 +40,6 @@ tokio = { version = "1", features = ["sync"] }  # Async runtime (already include
 
 [target."cfg(target_os = \"macos\")".dependencies]
 cocoa = "0.26"
+objc = "0.2"  # For Objective-C runtime (microphone permission)
 screencapturekit = { version = "1.5", features = ["macos_15_0"] }
 cpal = "0.15"  # Cross-platform audio (for microphone)
