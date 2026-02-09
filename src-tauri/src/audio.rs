@@ -8,6 +8,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use crate::permissions;
+
 /// Audio sample data collected during recording
 struct AudioCollector {
     samples: Mutex<Vec<f32>>,
@@ -206,6 +208,21 @@ pub fn start_recording(output_dir: PathBuf, config: RecordingConfig) -> Result<S
 
     // Generate a unique recording ID
     let recording_id = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
+
+    // Check screen recording permission BEFORE calling SCShareableContent::get()
+    // This prevents the permission dialog from appearing every time
+    let permission_status = permissions::check_screen_recording_permission();
+    if permission_status != permissions::AuthorizationStatus::Authorized {
+        eprintln!(
+            "❌ Screen Recording permission not granted (status: {:?})",
+            permission_status
+        );
+        return Err(
+            "Screen Recording permission not granted. Please enable it in System Settings > Privacy & Security > Screen Recording, then restart the app.".to_string()
+        );
+    }
+
+    eprintln!("✅ Screen Recording permission confirmed");
 
     // Get available content (requires screen recording permission)
     let content = SCShareableContent::get()

@@ -10,6 +10,9 @@ mod transcribe;
 #[cfg(target_os = "macos")]
 mod live_transcribe;
 
+#[cfg(target_os = "macos")]
+mod permissions;
+
 /// Set the macOS window to have a transparent titlebar with a white background.
 #[cfg(target_os = "macos")]
 #[allow(deprecated)]
@@ -263,20 +266,8 @@ async fn init_transcriber(app: tauri::AppHandle, model: String) -> Result<(), St
 
 #[cfg(target_os = "macos")]
 fn check_screen_recording_permission_internal() -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        // Try to get shareable content - this will fail if permission not granted
-        // ScreenCaptureKit requires Screen Recording permission
-        use screencapturekit::prelude::*;
-        
-        match SCShareableContent::get() {
-            Ok(_) => true,
-            Err(_) => false,
-        }
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    false
+    // Use proper permission checking that doesn't trigger prompt
+    permissions::check_screen_recording_permission() == permissions::AuthorizationStatus::Authorized
 }
 
 /// Request screen recording permission (opens System Preferences)

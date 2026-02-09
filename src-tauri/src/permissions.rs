@@ -1,22 +1,33 @@
-//! macOS permissions handling
+//! macOS permissions checking and requesting
 
-#[cfg(target_os = "macos")]
-pub fn request_microphone_permission() {
-    use cocoa::base::nil;
-    use cocoa::foundation::NSString;
-    use objc::runtime::Object;
-    use objc::{class, msg_send, sel, sel_impl};
-    
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AuthorizationStatus {
+    NotDetermined,
+    Restricted,
+    Denied,
+    Authorized,
+}
+
+// CoreGraphics C FFI declarations for screen capture permission checking
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGPreflightScreenCaptureAccess() -> bool;
+    fn CGRequestScreenCaptureAccess() -> bool;
+}
+
+/// Check screen recording permission status without triggering a prompt
+pub fn check_screen_recording_permission() -> AuthorizationStatus {
     unsafe {
-        let av_capture_device_class = class!(AVCaptureDevice);
-        let media_type_audio: *mut Object = msg_send![class!(AVMediaType), audio];
-        
-        // Request access for audio (microphone)
-        let _: () = msg_send![av_capture_device_class, requestAccessForMediaType:media_type_audio completionHandler:nil];
+        // CGPreflightScreenCaptureAccess is a C function, not Objective-C
+        if CGPreflightScreenCaptureAccess() {
+            AuthorizationStatus::Authorized
+        } else {
+            AuthorizationStatus::Denied
+        }
     }
 }
 
-#[cfg(not(target_os = "macos"))]
-pub fn request_microphone_permission() {
-    // No-op on non-macOS platforms
+/// Request screen recording permission (triggers system dialog)
+pub fn request_screen_recording_permission() -> bool {
+    unsafe { CGRequestScreenCaptureAccess() }
 }
