@@ -3,6 +3,7 @@ import { Send, X, Minimize2, RotateCcw } from "lucide-react";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { chatWithNote } from "../lib/ai/chat";
 import { updateNoteChatHistory } from "../lib/db";
+import type { AIProvider } from "../lib/ai/types";
 import jotLogo from "../assets/jot.png";
 
 interface Message {
@@ -19,13 +20,29 @@ interface ChatPanelProps {
 }
 
 export default function ChatPanel({ noteId, noteContent, chatHistory, onClose, onUpdateNote }: ChatPanelProps) {
-  const { aiProvider, getCurrentApiKey } = useSettingsStore();
+  const { 
+    aiProvider, 
+    setAIProvider,
+    getCurrentApiKey,
+    openaiApiKey,
+    anthropicApiKey,
+    deepseekApiKey,
+    moonshotApiKey,
+  } = useSettingsStore();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Get available providers (those with API keys configured)
+  const availableProviders = [
+    { id: "openai" as const, name: "OpenAI", hasKey: !!openaiApiKey },
+    { id: "anthropic" as const, name: "Anthropic", hasKey: !!anthropicApiKey },
+    { id: "deepseek" as const, name: "DeepSeek", hasKey: !!deepseekApiKey },
+    { id: "moonshot" as const, name: "Moonshot", hasKey: !!moonshotApiKey },
+  ].filter(p => p.hasKey);
 
   // Load chat history on mount
   useEffect(() => {
@@ -172,9 +189,29 @@ export default function ChatPanel({ noteId, noteContent, chatHistory, onClose, o
           <div className="chat-panel-icon">
             <img src={jotLogo} alt="Jot" style={{ width: 16, height: 16 }} />
           </div>
-          <div>
+          <div className="flex-1">
             <h3 className="chat-panel-title">Chat with Jot</h3>
-            <p className="chat-panel-subtitle">Ask questions about this note</p>
+            <div className="flex items-center gap-1">
+              <p className="chat-panel-subtitle">Powered by</p>
+              {availableProviders.length > 1 ? (
+                <select
+                  value={aiProvider}
+                  onChange={(e) => setAIProvider(e.target.value as AIProvider)}
+                  className="chat-provider-select"
+                  disabled={isLoading}
+                >
+                  {availableProviders.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="chat-panel-subtitle">
+                  {availableProviders[0]?.name || "API Key Required"}
+                </span>
+              )}
+            </div>
           </div>
         </div>
         <div className="flex items-center gap-1">
