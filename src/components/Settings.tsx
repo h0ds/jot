@@ -348,6 +348,97 @@ export default function Settings({ onClose }: SettingsProps) {
             </div>
           </div>
 
+          {/* Permissions */}
+          <div className="settings-section">
+            <h3>Permissions</h3>
+            <p className="settings-description">
+              Jot requires Screen Recording and Microphone permissions to capture audio. Click the buttons below to grant permissions.
+            </p>
+            <div style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "16px" }}>
+              <button
+                className="permission-btn"
+                onClick={async () => {
+                  try {
+                    await invoke("request_screen_recording_permission");
+                  } catch (err) {
+                    console.error("Screen recording permission error:", err);
+                  }
+                }}
+                style={{
+                  padding: "12px 16px",
+                  borderRadius: "8px",
+                  border: "1px solid rgba(253, 50, 0, 0.2)",
+                  background: "white",
+                  color: "var(--text-primary)",
+                  fontSize: "13px",
+                  fontWeight: "500",
+                  cursor: "pointer",
+                  textAlign: "left",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "4px",
+                }}
+              >
+                <span style={{ fontWeight: "600" }}>Request Screen Recording Permission</span>
+                <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
+                  Required to capture system audio from meetings
+                </span>
+              </button>
+              <button
+                className="permission-btn"
+                onClick={async () => {
+                  try {
+                    await invoke("request_microphone_permission");
+                  } catch (err) {
+                    console.error("Microphone permission error:", err);
+                  }
+                }}
+                style={{
+                  padding: "12px 16px",
+                  borderRadius: "8px",
+                  border: "1px solid rgba(253, 50, 0, 0.2)",
+                  background: "white",
+                  color: "var(--text-primary)",
+                  fontSize: "13px",
+                  fontWeight: "500",
+                  cursor: "pointer",
+                  textAlign: "left",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "4px",
+                }}
+              >
+                <span style={{ fontWeight: "600" }}>Request Microphone Permission</span>
+                <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
+                  Required for ScreenCaptureKit audio capture
+                </span>
+              </button>
+              <button
+                className="permission-btn"
+                onClick={async () => {
+                  try {
+                    await invoke("open_screen_recording_settings");
+                  } catch (err) {
+                    console.error("Failed to open settings:", err);
+                  }
+                }}
+                style={{
+                  padding: "12px 16px",
+                  borderRadius: "8px",
+                  border: "1px solid rgba(0, 0, 0, 0.1)",
+                  background: "white",
+                  color: "var(--text-primary)",
+                  fontSize: "13px",
+                  fontWeight: "500",
+                  cursor: "pointer",
+                  textAlign: "left",
+                }}
+              >
+                Open System Settings
+              </button>
+            </div>
+          </div>
+
           {/* Storage Management */}
           <div className="settings-section">
             <h3>Storage</h3>
