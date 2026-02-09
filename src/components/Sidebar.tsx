@@ -89,17 +89,41 @@ export default function Sidebar() {
   const isResizing = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // Filter notes based on search query
+  // Extract plain text from Tiptap JSON for full-text search
+  const extractPlainText = useCallback((json: string): string => {
+    try {
+      const parsed = JSON.parse(json);
+      let text = "";
+      function walk(node: Record<string, unknown>) {
+        if (node.text && typeof node.text === "string") {
+          text += node.text + " ";
+        }
+        if (Array.isArray(node.content)) {
+          for (const child of node.content) walk(child as Record<string, unknown>);
+        }
+      }
+      walk(parsed);
+      return text.trim();
+    } catch {
+      return "";
+    }
+  }, []);
+
+  // Filter notes based on search query (full-text search)
   const filteredNotes = useMemo(
     () =>
       searchQuery.trim()
-        ? notes.filter(
-            (n) =>
-              (n.title || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-              (n.preview || "").toLowerCase().includes(searchQuery.toLowerCase())
-          )
+        ? notes.filter((n) => {
+            const query = searchQuery.toLowerCase();
+            const plainText = extractPlainText(n.content).toLowerCase();
+            return (
+              (n.title || "").toLowerCase().includes(query) ||
+              (n.preview || "").toLowerCase().includes(query) ||
+              plainText.includes(query)
+            );
+          })
         : notes,
-    [notes, searchQuery]
+    [notes, searchQuery, extractPlainText]
   );
 
   const groups = useMemo(() => groupNotes(filteredNotes), [filteredNotes]);
