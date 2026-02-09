@@ -321,6 +321,9 @@ async fn start_recording(
             capture_microphone: options.capture_microphone,
         };
 
+        eprintln!("📞 Start recording called with config: system_audio={}, microphone={}", 
+                  config.capture_system_audio, config.capture_microphone);
+
         let recording_id = audio::start_recording(recordings_dir, config)?;
         Ok(recording_id)
     }
