@@ -115,13 +115,19 @@ export async function compressConversationHistory(
       .map(m => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`)
       .join("\n\n");
     
+    // IMPORTANT: For Moonshot, skip AI compression due to API issues
+    // Just use sliding window instead (fallback to recent messages)
+    if (provider === "moonshot") {
+      console.log("Moonshot: Skipping AI compression, using sliding window");
+      return recentMessages;
+    }
+    
     const config = getProvider(provider);
     if (!config) {
       return messages; // Fallback: return original
     }
     
     // Use AI to compress the conversation
-    const temperature = provider === "moonshot" ? 1 : 0.3;
     const response = await complete(provider, apiKey, {
       model: config.defaultModel,
       messages: [
@@ -134,7 +140,7 @@ export async function compressConversationHistory(
           content: `Summarize this conversation:\n\n${conversationText}`,
         },
       ],
-      temperature,
+      temperature: 0.3,
       maxTokens: 300,
     });
     
