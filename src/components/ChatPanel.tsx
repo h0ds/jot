@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from "react";
-import { Send, X, Minimize2 } from "lucide-react";
+import { Send, X, Minimize2, RotateCcw } from "lucide-react";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { chatWithNote } from "../lib/ai/chat";
+import { updateNoteChatHistory } from "../lib/db";
 import jotLogo from "../assets/jot.png";
 
 interface Message {
@@ -10,12 +11,14 @@ interface Message {
 }
 
 interface ChatPanelProps {
+  noteId: number;
   noteContent: string; // Tiptap JSON as string
+  chatHistory: string | null; // JSON string of previous messages
   onClose: () => void;
   onUpdateNote: (newContent: string) => void; // Callback to update note content
 }
 
-export default function ChatPanel({ noteContent, onClose, onUpdateNote }: ChatPanelProps) {
+export default function ChatPanel({ noteId, noteContent, chatHistory, onClose, onUpdateNote }: ChatPanelProps) {
   const { aiProvider, getCurrentApiKey } = useSettingsStore();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -23,6 +26,30 @@ export default function ChatPanel({ noteContent, onClose, onUpdateNote }: ChatPa
   const [isMinimized, setIsMinimized] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Load chat history on mount
+  useEffect(() => {
+    if (chatHistory) {
+      try {
+        const parsed = JSON.parse(chatHistory);
+        if (Array.isArray(parsed)) {
+          setMessages(parsed);
+        }
+      } catch (error) {
+        console.error("Failed to parse chat history:", error);
+      }
+    }
+  }, [chatHistory]);
+
+  // Save chat history whenever messages change
+  useEffect(() => {
+    if (messages.length > 0) {
+      const historyJson = JSON.stringify(messages);
+      updateNoteChatHistory(noteId, historyJson).catch((error) => {
+        console.error("Failed to save chat history:", error);
+      });
+    }
+  }, [messages, noteId]);
 
   // Auto-scroll to bottom when messages change
   useEffect(() => {
@@ -131,6 +158,12 @@ export default function ChatPanel({ noteContent, onClose, onUpdateNote }: ChatPa
     }
   };
 
+  const handleNewChat = async () => {
+    setMessages([]);
+    await updateNoteChatHistory(noteId, null);
+    inputRef.current?.focus();
+  };
+
   return (
     <div className={`chat-panel-floating ${isMinimized ? "minimized" : ""}`}>
       {/* Header */}
@@ -145,6 +178,16 @@ export default function ChatPanel({ noteContent, onClose, onUpdateNote }: ChatPa
           </div>
         </div>
         <div className="flex items-center gap-1">
+          {messages.length > 0 && (
+            <button
+              onClick={handleNewChat}
+              className="chat-panel-btn"
+              aria-label="New chat"
+              title="New Chat"
+            >
+              <RotateCcw size={16} />
+            </button>
+          )}
           <button
             onClick={() => setIsMinimized(!isMinimized)}
             className="chat-panel-btn"
