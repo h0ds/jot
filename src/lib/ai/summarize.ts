@@ -258,6 +258,9 @@ export async function summarizeTranscript(
     throw new Error(`Unknown provider: ${provider}`);
   }
 
+  // Moonshot/Kimi requires temperature=1, others use 0.3
+  const temperature = provider === "moonshot" ? 1 : 0.3;
+
   try {
     const response = await complete(provider, apiKey, {
       model: config.defaultModel,
@@ -272,7 +275,7 @@ export async function summarizeTranscript(
           content: `${prompt}\n\nTranscript:\n${transcript}`,
         },
       ],
-      temperature: 0.3,
+      temperature,
       responseFormat: "json",
     });
 
@@ -345,6 +348,9 @@ Refine this by:
 
 Return the same JSON structure with improved content.`;
 
+  // Moonshot/Kimi requires temperature=1, others use 0.2 for refinement
+  const refinementTemperature = provider === "moonshot" ? 1 : 0.2;
+
   try {
     const response = await complete(provider, apiKey, {
       model: config.defaultModel,
@@ -358,7 +364,7 @@ Return the same JSON structure with improved content.`;
           content: refinementPrompt,
         },
       ],
-      temperature: 0.2,
+      temperature: refinementTemperature,
       responseFormat: "json",
     });
 

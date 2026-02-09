@@ -65,10 +65,13 @@ Answer questions based on the note content. Be concise and specific.`;
       { role: "user" as const, content: userMessage },
     ];
 
+    // Moonshot/Kimi requires temperature=1, others use 0.7
+    const temperature = provider === "moonshot" ? 1 : 0.7;
+
     const response = await complete(provider, apiKey, {
       model: config.defaultModel,
       messages,
-      temperature: 0.7,
+      temperature,
       maxTokens: 500,
     });
 
