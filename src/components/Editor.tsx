@@ -535,6 +535,10 @@ export default function Editor() {
     setIsPlaying(false);
     setCurrentTime(0);
   };
+  
+  const handleAudioError = (e: React.SyntheticEvent<HTMLAudioElement, Event>) => {
+    console.error("Audio loading error:", e.currentTarget.error);
+  };
 
   const formatTime = (seconds: number): string => {
     const mins = Math.floor(seconds / 60);
@@ -1044,6 +1048,7 @@ export default function Editor() {
                   onTimeUpdate={handleTimeUpdate}
                   onLoadedMetadata={handleLoadedMetadata}
                   onEnded={handleEnded}
+                  onError={handleAudioError}
                   style={{ display: 'none' }}
                 />
                 
