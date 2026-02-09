@@ -89,8 +89,8 @@ pub struct LiveTranscribeConfig {
 impl Default for LiveTranscribeConfig {
     fn default() -> Self {
         Self {
-            min_chunk_seconds: 15.0, // Transcribe every 15 seconds of audio
-            poll_interval_ms: 2000,  // Check every 2 seconds
+            min_chunk_seconds: 5.0, // Transcribe every 5 seconds of audio (faster live updates)
+            poll_interval_ms: 1000, // Check every 1 second
         }
     }
 }
