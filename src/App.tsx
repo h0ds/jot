@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import Sidebar from "./components/Sidebar";
 import Editor from "./components/Editor";
 import { useNoteStore } from "./store/useNoteStore";
@@ -12,6 +13,10 @@ export default function App() {
   useEffect(() => {
     init();
     loadSettings();
+    
+    // Request microphone permission on startup to trigger the dialog
+    // This is required for ScreenCaptureKit even when only capturing system audio
+    invoke("request_microphone_permission").catch(console.error);
   }, [init, loadSettings]);
 
   // Global keyboard shortcuts
