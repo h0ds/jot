@@ -37,6 +37,7 @@ import {
   Copy,
   MessageSquare,
   Sparkles,
+  FileText,
 } from "lucide-react";
 import { useNoteStore } from "../store/useNoteStore";
 import { useRecordingStore } from "../store/useRecordingStore";
@@ -116,6 +117,101 @@ function formatElapsed(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
+/** Detect if content contains markdown syntax */
+function hasMarkdownSyntax(json: Record<string, unknown>): boolean {
+  let foundMarkdown = false;
+  
+  function walk(node: Record<string, unknown>) {
+    if (node.text && typeof node.text === "string") {
+      const text = node.text;
+      // Check for common markdown patterns
+      if (
+        /^\#{1,6}\s/.test(text) ||           // Headers: # ## ###
+        /\*\*[^*]+\*\*/.test(text) ||        // Bold: **text**
+        /\*[^*]+\*/.test(text) ||            // Italic: *text*
+        /\[.+\]\(.+\)/.test(text) ||         // Links: [text](url)
+        /^[-*+]\s/.test(text) ||             // Lists: - * +
+        /^\d+\.\s/.test(text) ||             // Ordered lists: 1.
+        /^>\s/.test(text) ||                 // Blockquotes: >
+        /`[^`]+`/.test(text) ||              // Inline code: `code`
+        /~~[^~]+~~/.test(text)               // Strikethrough: ~~text~~
+      ) {
+        foundMarkdown = true;
+      }
+    }
+    if (Array.isArray(node.content)) {
+      for (const child of node.content) {
+        walk(child as Record<string, unknown>);
+        if (foundMarkdown) break;
+      }
+    }
+  }
+  
+  walk(json);
+  return foundMarkdown;
+}
+
+/** Convert markdown syntax to HTML for Tiptap */
+function convertMarkdownToHtml(text: string): string {
+  let html = text;
+  
+  // Headers (must be at start of line)
+  html = html.replace(/^######\s(.+)$/gm, '<h6>$1</h6>');
+  html = html.replace(/^#####\s(.+)$/gm, '<h5>$1</h5>');
+  html = html.replace(/^####\s(.+)$/gm, '<h4>$1</h4>');
+  html = html.replace(/^###\s(.+)$/gm, '<h3>$1</h3>');
+  html = html.replace(/^##\s(.+)$/gm, '<h2>$1</h2>');
+  html = html.replace(/^#\s(.+)$/gm, '<h1>$1</h1>');
+  
+  // Bold: **text** or __text__
+  html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+  
+  // Italic: *text* or _text_ (but not part of **)
+  html = html.replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, '<em>$1</em>');
+  html = html.replace(/(?<!_)_([^_]+)_(?!_)/g, '<em>$1</em>');
+  
+  // Strikethrough: ~~text~~
+  html = html.replace(/~~([^~]+)~~/g, '<s>$1</s>');
+  
+  // Inline code: `code`
+  html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+  
+  // Links: [text](url)
+  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
+  
+  // Blockquotes: > text
+  html = html.replace(/^>\s(.+)$/gm, '<blockquote><p>$1</p></blockquote>');
+  
+  // Unordered lists: - * +
+  html = html.replace(/^[-*+]\s(.+)$/gm, '<li>$1</li>');
+  
+  // Ordered lists: 1. 2. etc
+  html = html.replace(/^\d+\.\s(.+)$/gm, '<li>$1</li>');
+  
+  // Wrap consecutive <li> in <ul> or <ol>
+  html = html.replace(/(<li>.*<\/li>\n?)+/g, (match) => {
+    return `<ul>${match}</ul>`;
+  });
+  
+  // Paragraphs (lines that aren't already wrapped)
+  const lines = html.split('\n');
+  const wrappedLines = lines.map(line => {
+    const trimmed = line.trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith('<h') || 
+        trimmed.startsWith('<ul') || 
+        trimmed.startsWith('<ol') || 
+        trimmed.startsWith('<blockquote') ||
+        trimmed.startsWith('<li')) {
+      return trimmed;
+    }
+    return `<p>${trimmed}</p>`;
+  });
+  
+  return wrappedLines.join('\n');
+}
+
 export default function Editor() {
   const activeNoteId = useNoteStore((s) => s.activeNoteId);
   const notes = useNoteStore((s) => s.notes);
@@ -149,6 +245,7 @@ export default function Editor() {
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [summarizeError, setSummarizeError] = useState<string | null>(null);
   const [showChatPanel, setShowChatPanel] = useState(false);
+  const [hasMarkdown, setHasMarkdown] = useState(false);
 
   const highlightButtonRef = useRef<HTMLDivElement>(null);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -249,8 +346,30 @@ export default function Editor() {
     }
     editor.commands.setContent(content ?? "", { emitUpdate: false });
     editor.commands.focus("end");
+    
+    // Check for markdown syntax
+    if (content) {
+      setHasMarkdown(hasMarkdownSyntax(content));
+    } else {
+      setHasMarkdown(false);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeNoteId, editor]);
+
+  // Detect markdown on content changes
+  useEffect(() => {
+    if (!editor) return;
+    
+    const checkMarkdown = () => {
+      const json = editor.getJSON();
+      setHasMarkdown(hasMarkdownSyntax(json));
+    };
+    
+    editor.on('update', checkMarkdown);
+    return () => {
+      editor.off('update', checkMarkdown);
+    };
+  }, [editor]);
 
   // Handle recording toggle
   const handleRecordToggle = async () => {
@@ -455,6 +574,37 @@ export default function Editor() {
     }
   };
 
+  /** Handle cleanup markdown button click */
+  const handleCleanupMarkdown = () => {
+    if (!editor) return;
+    
+    // Extract all text from the editor
+    const json = editor.getJSON();
+    let plainText = "";
+    
+    function extractText(node: any): void {
+      if (node.type === "text" && node.text) {
+        plainText += node.text;
+      } else if (node.content) {
+        for (const child of node.content) {
+          extractText(child);
+        }
+        // Add newline after block elements
+        if (node.type === "paragraph" || node.type === "heading") {
+          plainText += "\n";
+        }
+      }
+    }
+    
+    extractText(json);
+    
+    // Convert markdown to HTML
+    const html = convertMarkdownToHtml(plainText.trim());
+    
+    // Replace editor content with converted HTML
+    editor.chain().focus().clearContent().insertContent(html).run();
+  };
+
   // Determine record button state
   const getRecordButtonState = () => {
     if (setupState === "downloading") {
@@ -654,6 +804,13 @@ export default function Editor() {
 
           {/* Right side — record + summarize + chat + delete */}
           <div className="toolbar-right">
+            {hasMarkdown && (
+              <ToolbarButton
+                icon={<FileText size={15} />}
+                onClick={handleCleanupMarkdown}
+                title="Clean up markdown"
+              />
+            )}
             <ToolbarButton
               icon={recordButton.icon}
               active={isRecording}
