@@ -44,19 +44,24 @@ export default function ChatPanel({ noteId, noteContent, chatHistory, onClose, o
     { id: "moonshot" as const, name: "Moonshot", hasKey: !!moonshotApiKey },
   ].filter(p => p.hasKey);
 
-  // Load chat history on mount
+  // Load chat history when noteId or chatHistory changes (handles note switching)
   useEffect(() => {
     if (chatHistory) {
       try {
         const parsed = JSON.parse(chatHistory);
         if (Array.isArray(parsed)) {
           setMessages(parsed);
+        } else {
+          setMessages([]);
         }
       } catch (error) {
         console.error("Failed to parse chat history:", error);
+        setMessages([]);
       }
+    } else {
+      setMessages([]);
     }
-  }, [chatHistory]);
+  }, [noteId, chatHistory]);
 
   // Save chat history whenever messages change
   useEffect(() => {
@@ -96,6 +101,26 @@ export default function ChatPanel({ noteId, noteContent, chatHistory, onClose, o
     } catch {
       return "";
     }
+  };
+
+  // Simple markdown to HTML conversion for chat messages
+  const renderMarkdown = (text: string): string => {
+    return text
+      // Bold: **text** or __text__
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/__(.+?)__/g, '<strong>$1</strong>')
+      // Italic: *text* or _text_
+      .replace(/\*(.+?)\*/g, '<em>$1</em>')
+      .replace(/_(.+?)_/g, '<em>$1</em>')
+      // Code: `text`
+      .replace(/`(.+?)`/g, '<code>$1</code>')
+      // Strikethrough: ~~text~~
+      .replace(/~~(.+?)~~/g, '<del>$1</del>')
+      // Lists (preserve line breaks for proper list rendering)
+      .replace(/^- (.+)$/gm, '<li>$1</li>')
+      .replace(/^(\d+)\. (.+)$/gm, '<li>$2</li>')
+      // Line breaks
+      .replace(/\n/g, '<br>');
   };
 
   const handleSend = async () => {
@@ -280,7 +305,10 @@ export default function ChatPanel({ noteId, noteContent, chatHistory, onClose, o
                     {msg.role === "assistant" && (
                       <div className="chat-message-name">Jot</div>
                     )}
-                    <p className="chat-message-content">{msg.content}</p>
+                    <div 
+                      className="chat-message-content"
+                      dangerouslySetInnerHTML={{ __html: renderMarkdown(msg.content) }}
+                    />
                   </div>
                 </div>
               ))
