@@ -15,13 +15,28 @@ export default function App() {
     loadSettings();
     
     // Request permissions on startup to trigger the dialogs on first launch
-    // Screen recording permission is required for ScreenCaptureKit
-    invoke("request_screen_recording_permission").catch((err) => {
-      console.error("Screen recording permission request:", err);
-    });
+    // We need to request them sequentially with a delay so both dialogs appear
+    const requestPermissions = async () => {
+      try {
+        // First request screen recording permission
+        await invoke("request_screen_recording_permission").catch((err) => {
+          console.error("Screen recording permission request:", err);
+        });
+        
+        // Wait 500ms before requesting microphone permission
+        // This ensures both dialogs appear (not just one)
+        await new Promise(resolve => setTimeout(resolve, 500));
+        
+        // Then request microphone permission
+        await invoke("request_microphone_permission").catch((err) => {
+          console.error("Microphone permission request:", err);
+        });
+      } catch (err) {
+        console.error("Permission request error:", err);
+      }
+    };
     
-    // Microphone permission is also required even when only capturing system audio
-    invoke("request_microphone_permission").catch(console.error);
+    requestPermissions();
   }, [init, loadSettings]);
 
   // Global keyboard shortcuts
