@@ -46,7 +46,7 @@ jobs:
             return data.id
 
   build-tauri:
-    name: Build Tauri App
+    name: Build Tauri App (macOS only)
     needs: create-release
     strategy:
       fail-fast: false
@@ -54,12 +54,10 @@ jobs:
         include:
           - platform: macos-latest
             args: '--target aarch64-apple-darwin'
+            arch: aarch64
           - platform: macos-latest
             args: '--target x86_64-apple-darwin'
-          - platform: ubuntu-latest
-            args: ''
-          - platform: windows-latest
-            args: ''
+            arch: x86_64
 
     runs-on: ${{ matrix.platform }}
 
@@ -82,36 +80,35 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: stable
+          targets: ${{ matrix.arch }}-apple-darwin
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
 
-      - name: Install dependencies (Ubuntu only)
-        if: matrix.platform == 'ubuntu-latest'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf cmake
-
-      - name: Install dependencies (macOS only)
-        if: matrix.platform == 'macos-latest'
-        run: brew install cmake
-
-      - name: Install dependencies (Windows only)
-        if: matrix.platform == 'windows-latest'
-        run: choco install cmake
-
-      - name: Install frontend dependencies
+      - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Optional: Add Apple code signing (requires paid Apple Developer account)
+          # APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          # APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          # APPLE_ID: ${{ secrets.APPLE_ID }}
+          # APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          # APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
           releaseId: ${{ needs.create-release.outputs.release_id }}
           args: ${{ matrix.args }}
+
+      - name: Re-sign app bundle (aarch64 only)
+        if: matrix.arch == 'aarch64'
+        run: |
+          chmod +x ./resign.sh
+          ./resign.sh
 
   publish-release:
     name: Publish Release

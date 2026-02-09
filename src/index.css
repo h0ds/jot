@@ -695,7 +695,57 @@ body {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: all 0.1s;
+}
+
+.audio-remove-btn:hover {
+  background: rgba(255, 59, 48, 0.1);
+  color: var(--recording-red);
+}
+
+.audio-skip-btn,
+.audio-speed-btn,
+.audio-download-btn {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: none;
+  background: rgba(0, 0, 0, 0.04);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.1s;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.audio-skip-btn:hover,
+.audio-speed-btn:hover,
+.audio-download-btn:hover {
+  background: rgba(0, 0, 0, 0.08);
+  color: var(--jot-primary);
+}
+
+.audio-skip-btn:active,
+.audio-speed-btn:active,
+.audio-download-btn:active {
+  transform: scale(0.95);
+}
+
+.audio-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.audio-loading .spinner {
+  animation: spin 1s linear infinite;
 }
 
 .audio-remove-btn:hover {
@@ -999,6 +1049,84 @@ body {
   }
 }
 
+/* Summarize prompt - matches app's minimalist design */
+.summarize-prompt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  background: white;
+  border-bottom: 0.5px solid rgba(0, 0, 0, 0.08);
+  color: var(--editor-text);
+  font-size: 13px;
+  animation: slideDown 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.summarize-prompt svg {
+  color: var(--jot-primary);
+  flex-shrink: 0;
+}
+
+.summarize-now-btn {
+  padding: 6px 14px;
+  border-radius: 6px;
+  border: none;
+  background: var(--jot-primary);
+  color: white;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: var(--font-system);
+  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.summarize-now-btn:hover {
+  background: color-mix(in srgb, var(--jot-primary) 90%, black);
+  transform: scale(1.02);
+}
+
+.summarize-now-btn:active {
+  transform: scale(0.98);
+}
+
+.summarize-now-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.dismiss-btn {
+  margin-left: auto;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  border-radius: 4px;
+  color: var(--editor-text-secondary);
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.1s;
+}
+
+.dismiss-btn:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--editor-text);
+}
+
 /* Error state */
 .status-banner.error {
   background: rgba(255, 59, 48, 0.06);
@@ -1101,6 +1229,25 @@ body {
   font-size: 13px;
   line-height: 1.5;
   margin-bottom: 6px;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.transcript-segment.updated {
+  animation: segmentUpdate 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes segmentUpdate {
+  0% {
+    background-color: rgba(253, 224, 71, 0.3);
+    transform: translateX(-2px);
+  }
+  50% {
+    background-color: rgba(253, 224, 71, 0.2);
+  }
+  100% {
+    background-color: transparent;
+    transform: translateX(0);
+  }
 }
 
 .transcript-segment .speaker-label {

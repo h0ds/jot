@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, lazy, Suspense, memo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { Play, Pause, X } from "lucide-react";
+import { Play, Pause, X, SkipBack, SkipForward } from "lucide-react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Highlight from "@tiptap/extension-highlight";
@@ -232,10 +232,12 @@ export default function Editor() {
     lastRecordingPaths,
     recordingError,
     keepAudio,
+    isCleaningLive,
     initialize,
     startRecording,
     stopRecording,
     clearRecordingError,
+    cleanupLiveSegments,
   } = useRecordingStore();
 
   const aiProvider = useSettingsStore((s) => s.aiProvider);
@@ -248,11 +250,14 @@ export default function Editor() {
   const [summarizeError, setSummarizeError] = useState<string | null>(null);
   const [showChatPanel, setShowChatPanel] = useState(false);
   const [hasMarkdown, setHasMarkdown] = useState(false);
+  const [showSummarizePrompt, setShowSummarizePrompt] = useState(false);
   
   // Audio player state
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [playbackRate, setPlaybackRate] = useState(1.0);
+  const [isLoadingAudio, setIsLoadingAudio] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
 
   const highlightButtonRef = useRef<HTMLDivElement>(null);
@@ -292,6 +297,24 @@ export default function Editor() {
       liveTranscriptRef.current.scrollTop = liveTranscriptRef.current.scrollHeight;
     }
   }, [liveSegments]);
+
+  // Auto-cleanup live segments during recording
+  useEffect(() => {
+    if (!isRecording) return;
+
+    const apiKey = getCurrentApiKey();
+    if (!apiKey) {
+      console.log("⚠️  Live cleanup disabled - no API key configured");
+      return;
+    }
+
+    // Run cleanup every 5 seconds during recording
+    const cleanupInterval = setInterval(() => {
+      cleanupLiveSegments(apiKey, aiProvider);
+    }, 5000);
+
+    return () => clearInterval(cleanupInterval);
+  }, [isRecording, aiProvider, getCurrentApiKey, cleanupLiveSegments]);
 
   const save = useDebouncedCallback(
     (id: number, json: Record<string, unknown>) => {
@@ -364,6 +387,59 @@ export default function Editor() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeNoteId, editor]);
 
+  // Debug and reset audio player when note changes
+  useEffect(() => {
+    if (activeNote?.audio_path) {
+      console.log("🔊 Note has audio path:", {
+        noteId: activeNote.id,
+        path: activeNote.audio_path,
+        pathLength: activeNote.audio_path.length,
+      });
+      setIsLoadingAudio(true);
+    }
+    // Reset player state when switching notes
+    setIsPlaying(false);
+    setCurrentTime(0);
+    setDuration(0);
+  }, [activeNote?.id, activeNote?.audio_path]);
+
+  // Keyboard shortcuts for audio player
+  useEffect(() => {
+    if (!activeNote?.audio_path) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Only handle if not typing in editor
+      if (e.target instanceof HTMLElement && 
+          (e.target.isContentEditable || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+        return;
+      }
+
+      switch (e.code) {
+        case 'Space':
+          e.preventDefault();
+          togglePlayPause();
+          break;
+        case 'ArrowLeft':
+          e.preventDefault();
+          skipBackward();
+          break;
+        case 'ArrowRight':
+          e.preventDefault();
+          skipForward();
+          break;
+        case 'KeyS':
+          if (e.shiftKey) {
+            e.preventDefault();
+            cyclePlaybackSpeed();
+          }
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeNote?.audio_path, isPlaying, currentTime, duration, playbackRate]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Detect markdown on content changes
   useEffect(() => {
     if (!editor) return;
@@ -385,11 +461,22 @@ export default function Editor() {
       const transcript = await stopRecording();
       
       // Save audio path if keepAudio was enabled
+      console.log("Audio save check:", { keepAudio, activeNoteId, lastRecordingPaths });
       if (keepAudio && activeNoteId && lastRecordingPaths) {
         // Store system audio path (primary meeting audio)
         const audioPath = lastRecordingPaths.system || lastRecordingPaths.mic;
+        console.log("💾 Saving audio path:", audioPath);
         if (audioPath) {
           await updateNoteAudio(activeNoteId, audioPath);
+          console.log("✅ Audio path saved to note", activeNoteId);
+          
+          // Verify the file exists
+          try {
+            const exists = await invoke<boolean>("file_exists", { path: audioPath });
+            console.log(`📁 Audio file exists: ${exists}`);
+          } catch (e) {
+            console.error("Failed to verify audio file:", e);
+          }
         }
       } else if (!keepAudio && lastRecordingPaths) {
         // Delete audio files if keepAudio is false
@@ -405,10 +492,17 @@ export default function Editor() {
         }
       }
       
-      // Insert transcript into editor
+      // Insert transcript into editor (already cleaned during live recording)
       if (editor && transcript && transcript.segments.length > 0) {
         const html = formatTranscriptAsHtml(transcript);
         editor.chain().focus("end").insertContent(html).run();
+        
+        // Show summarize prompt after transcript is inserted
+        if (getCurrentApiKey()) {
+          setShowSummarizePrompt(true);
+          // Auto-hide after 10 seconds
+          setTimeout(() => setShowSummarizePrompt(false), 10000);
+        }
       }
     } else {
       // Show recording options modal before starting
@@ -432,15 +526,30 @@ export default function Editor() {
     // Sort segments by timestamp
     const sorted = [...transcript.segments].sort((a, b) => a.start_ms - b.start_ms);
     
+    // Track unique system speakers for numbering (if we add diarization later)
+    const systemSpeakerCount = new Map<string, number>();
+    let nextSpeakerId = 1;
+    
     for (const segment of sorted) {
       const timestamp = formatTimestamp(segment.start_ms);
-      const isYou = segment.speaker === "you";
+      const isYou = segment.speaker === "mic";
       
-      // Highlight non-system audio (your voice) with yellow background
+      // Get speaker label
+      let speakerLabel = isYou ? "You" : "Speaker";
+      
+      // If system audio and has speaker info (for future diarization)
+      if (!isYou && segment.speaker !== "system") {
+        if (!systemSpeakerCount.has(segment.speaker)) {
+          systemSpeakerCount.set(segment.speaker, nextSpeakerId++);
+        }
+        speakerLabel = `Speaker ${systemSpeakerCount.get(segment.speaker)}`;
+      }
+      
+      // Highlight your voice with yellow background
       if (isYou) {
-        html += `<p><mark data-color="#fddd5c" style="background-color: #fddd5c; color: inherit;"><strong>[${timestamp}]</strong> ${segment.text.trim()}</mark></p>`;
+        html += `<p><mark data-color="#fddd5c" style="background-color: #fddd5c; color: inherit;"><strong>[${timestamp}] ${speakerLabel}:</strong> ${segment.text.trim()}</mark></p>`;
       } else {
-        html += `<p><strong>[${timestamp}]</strong> ${segment.text.trim()}</p>`;
+        html += `<p><strong>[${timestamp}] ${speakerLabel}:</strong> ${segment.text.trim()}</p>`;
       }
     }
 
@@ -527,7 +636,11 @@ export default function Editor() {
 
   const handleLoadedMetadata = () => {
     if (audioRef.current) {
-      setDuration(audioRef.current.duration);
+      const dur = audioRef.current.duration;
+      console.log("✅ Audio loaded successfully. Duration:", dur);
+      setDuration(dur);
+      audioRef.current.playbackRate = playbackRate;
+      setIsLoadingAudio(false);
     }
   };
 
@@ -537,7 +650,13 @@ export default function Editor() {
   };
   
   const handleAudioError = (e: React.SyntheticEvent<HTMLAudioElement, Event>) => {
-    console.error("Audio loading error:", e.currentTarget.error);
+    const error = e.currentTarget.error;
+    console.error("❌ Audio loading error:", {
+      code: error?.code,
+      message: error?.message,
+      path: activeNote?.audio_path,
+      convertedSrc: activeNote?.audio_path ? convertFileSrc(activeNote.audio_path) : null,
+    });
   };
 
   const formatTime = (seconds: number): string => {
@@ -552,6 +671,40 @@ export default function Editor() {
     const rect = e.currentTarget.getBoundingClientRect();
     const percent = (e.clientX - rect.left) / rect.width;
     audioRef.current.currentTime = percent * duration;
+  };
+
+  const cyclePlaybackSpeed = () => {
+    const speeds = [1.0, 1.25, 1.5, 1.75, 2.0];
+    const currentIndex = speeds.indexOf(playbackRate);
+    const nextSpeed = speeds[(currentIndex + 1) % speeds.length];
+    setPlaybackRate(nextSpeed);
+    if (audioRef.current) {
+      audioRef.current.playbackRate = nextSpeed;
+    }
+  };
+
+  const skipBackward = () => {
+    if (!audioRef.current) return;
+    audioRef.current.currentTime = Math.max(0, currentTime - 10);
+  };
+
+  const skipForward = () => {
+    if (!audioRef.current) return;
+    audioRef.current.currentTime = Math.min(duration, currentTime + 10);
+  };
+
+  const downloadAudio = async () => {
+    if (!activeNote?.audio_path) return;
+    
+    try {
+      const fileName = `recording_${activeNote.id}_${Date.now()}.wav`;
+      await invoke("save_audio_copy", {
+        sourcePath: activeNote.audio_path,
+        fileName
+      });
+    } catch (e) {
+      console.error("Failed to download audio:", e);
+    }
   };
 
   const removeAudio = async () => {
@@ -954,6 +1107,13 @@ export default function Editor() {
         </div>
       )}
 
+      {isCleaningLive && (
+        <div className="status-banner transcribing">
+          <Loader2 size={14} className="spinner" />
+          <span>Cleaning up transcript...</span>
+        </div>
+      )}
+
       {isSummarizing && (
         <div className="status-banner transcribing">
           <Loader2 size={14} className="spinner" />
@@ -1004,6 +1164,29 @@ export default function Editor() {
         </div>
       )}
 
+      {showSummarizePrompt && (
+        <div className="summarize-prompt">
+          <Sparkles size={18} />
+          <span>Recording complete! Want to summarize this transcript?</span>
+          <button 
+            className="summarize-now-btn"
+            onClick={() => {
+              setShowSummarizePrompt(false);
+              handleSummarize();
+            }}
+            disabled={isSummarizing}
+          >
+            {isSummarizing ? "Summarizing..." : "Summarize Now"}
+          </button>
+          <button 
+            className="dismiss-btn" 
+            onClick={() => setShowSummarizePrompt(false)}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* Live transcript display during recording */}
       {isRecording && liveSegments.length > 0 && (
         <div className="live-transcript">
@@ -1022,9 +1205,12 @@ export default function Editor() {
           </div>
           <div className="live-transcript-content" ref={liveTranscriptRef}>
             {liveSegments.map((segment, index) => (
-              <div key={index} className={`transcript-segment ${segment.speaker}`}>
+              <div 
+                key={index} 
+                className={`transcript-segment ${segment.speaker} ${segment.wasRecentlyUpdated ? 'updated' : ''}`}
+              >
                 <span className="speaker-label">
-                  {segment.speaker === "mic" ? "You" : "Participants"}:
+                  {segment.speaker === "mic" ? "You" : "Speaker"}:
                 </span>
                 <span className="segment-text">{segment.text}</span>
               </div>
@@ -1040,38 +1226,77 @@ export default function Editor() {
             <div className="editor-date-header">
               {formatEditorDate(activeNote.updated_at)}
             </div>
-            {activeNote.audio_path && (
+            {activeNote.audio_path && activeNote.audio_path.trim() && (
               <div className="custom-audio-player">
                 <audio
                   ref={audioRef}
-                  src={convertFileSrc(activeNote.audio_path)}
+                  src={(() => {
+                    // convertFileSrc expects the raw path (it handles encoding internally)
+                    const converted = convertFileSrc(activeNote.audio_path);
+                    console.log("🎵 Audio player rendering:", {
+                      originalPath: activeNote.audio_path,
+                      convertedSrc: converted,
+                      noteId: activeNote.id
+                    });
+                    return converted;
+                  })()}
                   onTimeUpdate={handleTimeUpdate}
                   onLoadedMetadata={handleLoadedMetadata}
                   onEnded={handleEnded}
                   onError={handleAudioError}
+                  preload="metadata"
                   style={{ display: 'none' }}
                 />
                 
-                <button className="audio-play-btn" onClick={togglePlayPause}>
-                  {isPlaying ? <Pause size={16} /> : <Play size={16} />}
-                </button>
-                
-                <div className="audio-progress-container" onClick={handleSeek}>
-                  <div className="audio-progress-bar">
-                    <div 
-                      className="audio-progress-fill" 
-                      style={{ width: `${duration > 0 ? (currentTime / duration) * 100 : 0}%` }}
-                    />
+                {isLoadingAudio && duration === 0 ? (
+                  <div className="audio-loading">
+                    <Loader2 size={14} className="spinner" />
+                    <span>Loading...</span>
                   </div>
-                </div>
-                
-                <span className="audio-time">
-                  {formatTime(currentTime)} / {formatTime(duration)}
-                </span>
-                
-                <button className="audio-remove-btn" onClick={removeAudio} title="Remove audio">
-                  <X size={16} />
-                </button>
+                ) : (
+                  <>
+                    <button className="audio-skip-btn" onClick={skipBackward} title="Skip back 10s (←)">
+                      <SkipBack size={14} />
+                    </button>
+                    
+                    <button className="audio-play-btn" onClick={togglePlayPause} title={isPlaying ? "Pause (Space)" : "Play (Space)"}>
+                      {isPlaying ? <Pause size={16} /> : <Play size={16} />}
+                    </button>
+                    
+                    <button className="audio-skip-btn" onClick={skipForward} title="Skip forward 10s (→)">
+                      <SkipForward size={14} />
+                    </button>
+                    
+                    <div className="audio-progress-container" onClick={handleSeek}>
+                      <div className="audio-progress-bar">
+                        <div 
+                          className="audio-progress-fill" 
+                          style={{ width: `${duration > 0 ? (currentTime / duration) * 100 : 0}%` }}
+                        />
+                      </div>
+                    </div>
+                    
+                    <span className="audio-time">
+                      {formatTime(currentTime)} / {formatTime(duration)}
+                    </span>
+                    
+                    <button 
+                      className="audio-speed-btn" 
+                      onClick={cyclePlaybackSpeed}
+                      title="Playback speed (Shift+S)"
+                    >
+                      {playbackRate}x
+                    </button>
+                    
+                    <button className="audio-download-btn" onClick={downloadAudio} title="Download audio">
+                      <Download size={14} />
+                    </button>
+                    
+                    <button className="audio-remove-btn" onClick={removeAudio} title="Remove audio">
+                      <X size={14} />
+                    </button>
+                  </>
+                )}
               </div>
             )}
           </>

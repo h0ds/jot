@@ -79,6 +79,7 @@ impl SCStreamOutputTrait for DualAudioHandler {
             SCStreamOutputType::Microphone => {
                 if self.capture_mic {
                     if let Some(audio_data) = extract_audio_samples(&sample) {
+                        println!("🎤 Mic buffer received: {} samples", audio_data.len());
                         self.mic_collector.add_samples(audio_data);
                     }
                 }
@@ -279,6 +280,21 @@ pub fn start_recording(output_dir: PathBuf, config: RecordingConfig) -> Result<S
     #[cfg(feature = "macos_15_0")]
     if config.capture_microphone {
         eprintln!("🎤 Enabling microphone capture (macOS 15+)");
+
+        // Check and request microphone permission
+        let mic_status = permissions::check_microphone_permission();
+        if mic_status != permissions::AuthorizationStatus::Authorized {
+            eprintln!("⚠️  Microphone permission not granted - attempting to request...");
+            if !permissions::request_microphone_permission() {
+                eprintln!("❌ Microphone permission denied!");
+                eprintln!("   To enable microphone capture:");
+                eprintln!("   1. Open System Settings > Privacy & Security > Microphone");
+                eprintln!("   2. Enable Jot");
+                eprintln!("   3. Restart Jot");
+                eprintln!("   Continuing without microphone...");
+            }
+        }
+
         stream_config = stream_config.with_captures_microphone(true);
     }
 
@@ -296,21 +312,49 @@ pub fn start_recording(output_dir: PathBuf, config: RecordingConfig) -> Result<S
     let system_collector = Arc::new(AudioCollector::new(16000, 1));
     let mic_collector = Arc::new(AudioCollector::new(16000, 1));
 
-    let handler = DualAudioHandler {
-        system_collector: system_collector.clone(),
-        mic_collector: mic_collector.clone(),
-        capture_system: config.capture_system_audio,
-        capture_mic: config.capture_microphone,
-        buffer_count: AtomicUsize::new(0),
-    };
-
     // Create and start the stream
     eprintln!("🚀 Creating SCStream...");
     let mut stream = SCStream::new(&filter, &stream_config);
 
+    // Register handler for system audio
     if config.capture_system_audio {
-        eprintln!("🔌 Adding audio output handler...");
-        stream.add_output_handler(handler, SCStreamOutputType::Audio);
+        eprintln!("🔌 Adding system audio output handler...");
+        stream.add_output_handler(
+            DualAudioHandler {
+                system_collector: system_collector.clone(),
+                mic_collector: mic_collector.clone(),
+                capture_system: config.capture_system_audio,
+                capture_mic: config.capture_microphone,
+                buffer_count: AtomicUsize::new(0),
+            },
+            SCStreamOutputType::Audio,
+        );
+    }
+
+    // Register handler for microphone audio (macOS 15+)
+    #[cfg(feature = "macos_15_0")]
+    if config.capture_microphone {
+        eprintln!("🔌 Adding microphone output handler...");
+        eprintln!(
+            "   Mic collector initialized: {} samples",
+            mic_collector.sample_count()
+        );
+        stream.add_output_handler(
+            DualAudioHandler {
+                system_collector: system_collector.clone(),
+                mic_collector: mic_collector.clone(),
+                capture_system: config.capture_system_audio,
+                capture_mic: config.capture_microphone,
+                buffer_count: AtomicUsize::new(0),
+            },
+            SCStreamOutputType::Microphone,
+        );
+        eprintln!("   ✅ Microphone handler registered successfully");
+    }
+
+    #[cfg(not(feature = "macos_15_0"))]
+    if config.capture_microphone {
+        eprintln!("⚠️  WARNING: Microphone requested but macos_15_0 feature not compiled in!");
     }
 
     eprintln!("▶️ Starting capture...");
@@ -399,10 +443,14 @@ pub fn stop_recording() -> Result<RecordingResult, String> {
     if config.capture_microphone {
         if let Some(collector) = RECORDING.mic_collector.lock().unwrap().take() {
             let samples = collector.take_samples();
+            println!("🎤 Mic collector has {} samples", samples.len());
             if !samples.is_empty() {
                 let path = output_dir.join(format!("{}_mic.wav", recording_id));
                 save_wav(&path, &samples, collector.sample_rate, collector.channels)?;
+                println!("✅ Saved mic audio to: {:?}", path);
                 result.mic_audio_path = Some(path);
+            } else {
+                println!("⚠️  Mic collector is empty - no mic audio captured");
             }
         }
     }

@@ -463,7 +463,7 @@ async fn transcribe_recording(
                         start_ms: seg.start_ms,
                         end_ms: seg.end_ms,
                         text: seg.text,
-                        speaker: "you".to_string(),
+                        speaker: "mic".to_string(),  // Changed from "you" to match live transcription
                     });
                 }
             }
@@ -722,6 +722,36 @@ fn clear_all_storage(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Check if a file exists
+#[tauri::command]
+async fn save_audio_copy(
+    app: tauri::AppHandle,
+    source_path: String,
+    file_name: String,
+) -> Result<(), String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    // Show save dialog
+    let file_path = app
+        .dialog()
+        .file()
+        .set_file_name(&file_name)
+        .blocking_save_file();
+
+    if let Some(path) = file_path {
+        // Copy the file
+        std::fs::copy(&source_path, path.as_path().unwrap())
+            .map_err(|e| format!("Failed to copy file: {}", e))?;
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+fn file_exists(path: String) -> bool {
+    std::path::Path::new(&path).exists()
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // App Entry Point
 // ─────────────────────────────────────────────────────────────────────────────
@@ -762,6 +792,8 @@ pub fn run() {
             get_live_transcript_since,
             // Utilities
             delete_audio_file,
+            save_audio_copy,
+            file_exists,
             // Storage management
             get_storage_info,
             clear_recordings,

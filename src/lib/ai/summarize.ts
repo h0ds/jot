@@ -3,6 +3,12 @@ import { complete } from "./client";
 import { getProvider } from "./providers";
 import { getSummarizeSystemPrompt, getRefinementSystemPrompt } from "./voice";
 
+export interface CleanupTranscriptOptions {
+  provider: AIProvider;
+  apiKey: string;
+  rawTranscript: string;
+}
+
 export interface SummarizeOptions {
   provider: AIProvider;
   apiKey: string;
