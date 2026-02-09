@@ -1798,7 +1798,7 @@ body {
   right: 20px;
   width: 360px;
   max-height: 580px;
-  background: rgba(255, 255, 255, 0.98);
+  background: var(--sidebar-bg);
   backdrop-filter: blur(40px) saturate(180%);
   border-radius: 16px;
   display: flex;
@@ -1829,7 +1829,7 @@ body {
   justify-content: space-between;
   padding: 14px 16px;
   border-bottom: 0.5px solid rgba(0, 0, 0, 0.08);
-  background: rgba(249, 249, 249, 0.6);
+  background: rgba(242, 241, 240, 0.8);
   backdrop-filter: blur(20px);
 }
 
@@ -1858,7 +1858,7 @@ body {
   width: 24px;
   height: 24px;
   border: none;
-  background: gainsboro;
+  background: rgba(0, 0, 0, 0.04);
   color: #86868b;
   border-radius: 6px;
   display: flex;
@@ -2058,7 +2058,7 @@ body {
   gap: 10px;
   padding: 14px 16px;
   border-top: 0.5px solid rgba(0, 0, 0, 0.08);
-  background: rgba(249, 249, 249, 0.6);
+  background: rgba(242, 241, 240, 0.8);
   backdrop-filter: blur(20px) saturate(180%);
 }
 
