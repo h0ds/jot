@@ -832,7 +832,9 @@ export default function Editor() {
       {showChatPanel && activeNote && (
         <Suspense fallback={null}>
           <ChatPanel
+            noteId={activeNote.id}
             noteContent={activeNote.content}
+            chatHistory={activeNote.chat_history}
             onClose={() => setShowChatPanel(false)}
             onUpdateNote={handleChatNoteUpdate}
           />

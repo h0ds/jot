@@ -21,6 +21,7 @@ export async function initSchema(): Promise<void> {
       preview     TEXT NOT NULL DEFAULT '',
       is_pinned   INTEGER NOT NULL DEFAULT 0,
       audio_path  TEXT,
+      chat_history TEXT,
       created_at  TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
     )
@@ -34,6 +35,12 @@ export async function initSchema(): Promise<void> {
   // Migration: add audio_path column if it doesn't exist
   try {
     await conn.execute("ALTER TABLE notes ADD COLUMN audio_path TEXT");
+  } catch {
+    // Column already exists — ignore
+  }
+  // Migration: add chat_history column if it doesn't exist
+  try {
+    await conn.execute("ALTER TABLE notes ADD COLUMN chat_history TEXT");
   } catch {
     // Column already exists — ignore
   }
@@ -89,6 +96,18 @@ export async function updateNoteAudio(
   await conn.execute(
     `UPDATE notes SET audio_path = $1 WHERE id = $2`,
     [audioPath, id]
+  );
+}
+
+/** Update a note's chat history. */
+export async function updateNoteChatHistory(
+  id: number,
+  chatHistory: string | null
+): Promise<void> {
+  const conn = await getDb();
+  await conn.execute(
+    `UPDATE notes SET chat_history = $1 WHERE id = $2`,
+    [chatHistory, id]
   );
 }
 
