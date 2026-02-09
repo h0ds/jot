@@ -1,3 +1,3 @@
 [env]
-# Set macOS deployment target for CMake (required by whisper-rs)
+# Force macOS 10.15 deployment target for whisper-rs C++ compilation
 MACOSX_DEPLOYMENT_TARGET = "10.15"

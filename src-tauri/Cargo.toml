@@ -33,7 +33,7 @@ hound = "3.5"  # WAV file writing
 chrono = "0.4"  # Timestamps
 lazy_static = "1.4"  # Global state
 uuid = { version = "1", features = ["v4"] }  # UUID generation for temp files
-whisper-rs = "0.14"  # Whisper.cpp bindings for transcription
+whisper-rs = "0.15"  # Whisper.cpp bindings for transcription
 reqwest = { version = "0.12", features = ["blocking", "stream"] }  # HTTP client for model download
 futures-util = "0.3"  # Stream utilities
 tokio = { version = "1", features = ["sync"] }  # Async runtime (already included by Tauri)
