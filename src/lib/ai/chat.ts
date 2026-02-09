@@ -1,6 +1,7 @@
 import type { AIProvider } from "./types";
 import { complete } from "./client";
 import { getProvider } from "./providers";
+import { getChatSystemPrompt } from "./voice";
 
 export interface ChatOptions {
   provider: AIProvider;
@@ -32,23 +33,7 @@ export async function chatWithNote(options: ChatOptions): Promise<ChatResponse> 
     userMessage.toLowerCase().includes("append ") ||
     userMessage.toLowerCase().includes("write ");
 
-  const systemPrompt = isModificationRequest
-    ? `You are a helpful assistant that can answer questions about meeting notes AND modify them when requested.
-
-The user can ask you to add, update, or change content in their note. When they do:
-1. Acknowledge what you're adding/changing
-2. Return the modification in your response
-
-Current note content:
-${noteContent}
-
-When modifying the note, be concise and match the existing style.`
-    : `You are a helpful assistant that answers questions about meeting notes.
-
-Current note content:
-${noteContent}
-
-Answer questions based on the note content. Be concise and specific.`;
+  const systemPrompt = getChatSystemPrompt(noteContent, isModificationRequest);
 
   const config = getProvider(provider);
   if (!config) {

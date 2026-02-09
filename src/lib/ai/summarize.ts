@@ -1,6 +1,7 @@
 import type { AIProvider } from "./types";
 import { complete } from "./client";
 import { getProvider } from "./providers";
+import { getSummarizeSystemPrompt, getRefinementSystemPrompt } from "./voice";
 
 export interface SummarizeOptions {
   provider: AIProvider;
@@ -267,8 +268,7 @@ export async function summarizeTranscript(
       messages: [
         {
           role: "system",
-          content:
-            "You are an expert meeting assistant that creates clear, actionable summaries. Always return valid JSON with all required fields.",
+          content: getSummarizeSystemPrompt(),
         },
         {
           role: "user",
@@ -357,7 +357,7 @@ Return the same JSON structure with improved content.`;
       messages: [
         {
           role: "system",
-          content: "You are an expert editor refining meeting summaries for clarity.",
+          content: getRefinementSystemPrompt(),
         },
         {
           role: "user",
