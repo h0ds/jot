@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, lazy, Suspense, memo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { Play, Pause, X } from "lucide-react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Highlight from "@tiptap/extension-highlight";
@@ -247,6 +248,12 @@ export default function Editor() {
   const [summarizeError, setSummarizeError] = useState<string | null>(null);
   const [showChatPanel, setShowChatPanel] = useState(false);
   const [hasMarkdown, setHasMarkdown] = useState(false);
+  
+  // Audio player state
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const audioRef = useRef<HTMLAudioElement>(null);
 
   const highlightButtonRef = useRef<HTMLDivElement>(null);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -498,6 +505,66 @@ export default function Editor() {
     
     walk(json);
     return transcript.trim() || null;
+  };
+
+  /** Audio player handlers */
+  const togglePlayPause = () => {
+    if (!audioRef.current) return;
+    
+    if (isPlaying) {
+      audioRef.current.pause();
+    } else {
+      audioRef.current.play();
+    }
+    setIsPlaying(!isPlaying);
+  };
+
+  const handleTimeUpdate = () => {
+    if (audioRef.current) {
+      setCurrentTime(audioRef.current.currentTime);
+    }
+  };
+
+  const handleLoadedMetadata = () => {
+    if (audioRef.current) {
+      setDuration(audioRef.current.duration);
+    }
+  };
+
+  const handleEnded = () => {
+    setIsPlaying(false);
+    setCurrentTime(0);
+  };
+
+  const formatTime = (seconds: number): string => {
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  const handleSeek = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!audioRef.current) return;
+    
+    const rect = e.currentTarget.getBoundingClientRect();
+    const percent = (e.clientX - rect.left) / rect.width;
+    audioRef.current.currentTime = percent * duration;
+  };
+
+  const removeAudio = async () => {
+    if (!activeNoteId || !activeNote?.audio_path) return;
+    
+    try {
+      // Delete the audio file
+      await invoke("delete_audio_file", { path: activeNote.audio_path });
+      // Update the note to remove audio reference
+      await updateNoteAudio(activeNoteId, null);
+      // Reset player state
+      setIsPlaying(false);
+      setCurrentTime(0);
+      setDuration(0);
+    } catch (e) {
+      console.error("Failed to remove audio:", e);
+    }
   };
 
   /** Handle summarize button click */
@@ -970,10 +1037,36 @@ export default function Editor() {
               {formatEditorDate(activeNote.updated_at)}
             </div>
             {activeNote.audio_path && (
-              <div className="audio-player-container">
-                <audio controls className="audio-player" src={convertFileSrc(activeNote.audio_path)}>
-                  Your browser does not support the audio element.
-                </audio>
+              <div className="custom-audio-player">
+                <audio
+                  ref={audioRef}
+                  src={convertFileSrc(activeNote.audio_path)}
+                  onTimeUpdate={handleTimeUpdate}
+                  onLoadedMetadata={handleLoadedMetadata}
+                  onEnded={handleEnded}
+                  style={{ display: 'none' }}
+                />
+                
+                <button className="audio-play-btn" onClick={togglePlayPause}>
+                  {isPlaying ? <Pause size={16} /> : <Play size={16} />}
+                </button>
+                
+                <div className="audio-progress-container" onClick={handleSeek}>
+                  <div className="audio-progress-bar">
+                    <div 
+                      className="audio-progress-fill" 
+                      style={{ width: `${duration > 0 ? (currentTime / duration) * 100 : 0}%` }}
+                    />
+                  </div>
+                </div>
+                
+                <span className="audio-time">
+                  {formatTime(currentTime)} / {formatTime(duration)}
+                </span>
+                
+                <button className="audio-remove-btn" onClick={removeAudio} title="Remove audio">
+                  <X size={16} />
+                </button>
               </div>
             )}
           </>
