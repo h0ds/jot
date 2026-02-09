@@ -40,7 +40,6 @@
     ],
     "macOS": {
       "entitlements": "Entitlements.plist",
-      "infoString": "Info.plist",
       "exceptionDomain": null,
       "frameworks": [],
       "providerShortName": null,
