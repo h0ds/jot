@@ -138,9 +138,18 @@ export default function ChatPanel({ noteId, noteContent, chatHistory, onClose, o
         userMessage,
       });
 
+      // Add assistant response
+      const assistantMessage = response.message;
+      
+      // Optionally add compression notice
+      if (response.wasCompressed && response.compressionNote) {
+        // Add subtle notice about compression (users usually don't need to see this)
+        console.log("Context compressed:", response.compressionNote);
+      }
+
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: response.message },
+        { role: "assistant", content: assistantMessage },
       ]);
 
       // If the AI suggests note modifications, apply them
