@@ -902,7 +902,7 @@ export default function Editor() {
             <button
               className="settings-link-btn"
               onClick={async () => {
-                await invoke("request_screen_recording_permission");
+                await invoke("open_screen_recording_settings").catch(console.error);
               }}
               style={{
                 padding: "4px 12px",
