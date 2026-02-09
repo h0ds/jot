@@ -14,25 +14,39 @@ async function callOpenAICompatible(
   endpoint: string,
   request: AICompletionRequest
 ): Promise<AICompletionResponse> {
+  const requestBody = {
+    model: request.model,
+    messages: request.messages,
+    temperature: request.temperature ?? 0.7,
+    max_tokens: request.maxTokens,
+    ...(request.responseFormat === "json" && {
+      response_format: { type: "json_object" },
+    }),
+  };
+
+  console.log("API Request:", {
+    endpoint,
+    model: request.model,
+    apiKeyPrefix: apiKey.substring(0, 10) + "...",
+  });
+
   const response = await fetch(endpoint, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
     },
-    body: JSON.stringify({
-      model: request.model,
-      messages: request.messages,
-      temperature: request.temperature ?? 0.7,
-      max_tokens: request.maxTokens,
-      ...(request.responseFormat === "json" && {
-        response_format: { type: "json_object" },
-      }),
-    }),
+    body: JSON.stringify(requestBody),
   });
 
   if (!response.ok) {
     const error = await response.text();
+    console.error("API Error:", {
+      status: response.status,
+      error,
+      endpoint,
+      model: request.model,
+    });
     throw new Error(`API error: ${response.status} - ${error}`);
   }
 
