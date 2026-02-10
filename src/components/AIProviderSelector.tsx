@@ -1,17 +1,11 @@
 import { getAllProviders } from "../lib/ai/providers";
 import type { AIProvider } from "../lib/ai/types";
+import ProviderIcon from "./ProviderIcons";
 
 interface AIProviderSelectorProps {
   selectedProvider: AIProvider;
   onProviderChange: (provider: AIProvider) => void;
 }
-
-const PROVIDER_LOGOS: Record<AIProvider, string> = {
-  openai: "https://cdn.simpleicons.org/openai/000000",
-  anthropic: "https://cdn.simpleicons.org/anthropic/000000",
-  deepseek: "https://www.deepseek.com/favicon.ico",
-  moonshot: "https://www.moonshot.cn/favicon.ico",
-};
 
 export default function AIProviderSelector({
   selectedProvider,
@@ -32,11 +26,9 @@ export default function AIProviderSelector({
             onClick={() => onProviderChange(provider.id)}
             title={provider.name}
           >
-            <img
-              src={PROVIDER_LOGOS[provider.id]}
-              alt={provider.name}
-              className="provider-logo"
-            />
+            <div className="provider-logo">
+              <ProviderIcon provider={provider.id} size={32} />
+            </div>
             <span className="provider-name">{provider.name}</span>
           </button>
         ))}
