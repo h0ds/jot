@@ -53,3 +53,21 @@ models/
 *.app
 *.exe
 *.msi
+
+# OpenCode/AI assistant
+.opencode/
+
+# Package manager
+pnpm-lock.yaml.lock
+package-lock.json
+yarn.lock
+
+# Test coverage
+coverage/
+*.coverage
+
+# IDE
+*.swp
+*~
+.vscode/settings.json
+.vscode/launch.json
