@@ -4,8 +4,6 @@
 
 Keep your meeting transcripts local with AI-powered summaries. No account required.
 
-![Jot Screenshot](https://via.placeholder.com/800x500/FFF/333?text=Jot+Screenshot)
-
 > **Why Jot?** Unlike cloud-based tools, Jot runs Whisper transcription locally on your Mac. No account required, no subscriptions, no data leaving your machine (except optional AI summaries).
 
 ## Features
