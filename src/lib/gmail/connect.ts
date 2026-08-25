@@ -34,7 +34,7 @@ export async function completeFromRedirectUrl(redirectUrl: string): Promise<void
   await useSettingsStore.getState().completeOAuth({
     code: parsed.code,
     codeVerifier: pending.codeVerifier,
-    redirectUri: pending.redirectUri,
+    redirectUri: `http://127.0.0.1:${new URL(redirectUrl.trim()).port || String(OAUTH_PORT)}/`,
   });
 }
 
@@ -73,10 +73,12 @@ export async function connectGmail(): Promise<void> {
       if (!parsed.code) throw new Error("No authorization code received.");
       if (parsed.state !== state) throw new Error("OAuth state mismatch.");
 
+      const callback = new URL(redirectUrl);
+      const redirectUsed = `http://127.0.0.1:${callback.port || String(OAUTH_PORT)}/`;
       await completeOAuth({
         code: parsed.code,
         codeVerifier,
-        redirectUri,
+        redirectUri: redirectUsed,
       });
     } else {
       const redirectUri = getWebRedirectUri();
