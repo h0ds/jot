@@ -55,8 +55,7 @@ export class ErrorBoundary extends Component<Props, State> {
               Something went wrong
             </h1>
             <p style={{ color: "#666", marginBottom: "24px", lineHeight: "1.5" }}>
-              The app encountered an unexpected error. Your notes are safe, but you'll need to
-              restart the app.
+              The app encountered an unexpected error. Restart to continue.
             </p>
             {this.state.error && (
               <details style={{ marginBottom: "24px", textAlign: "left" }}>

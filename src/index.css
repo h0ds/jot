@@ -2,8 +2,7 @@
 @import "./assets/fonts.css";
 
 /*
- * Jot - Apple Notes Design System
- * Pixel-perfect reproduction of Apple Notes for macOS
+ * Letter — Notes-inspired mail client
  */
 
 :root {
@@ -12,6 +11,7 @@
   --jot-primary-hover: #e32e00;
   --jot-primary-light: rgba(253, 50, 0, 0.08);
   --jot-highlight: rgba(253, 50, 0, 0.15);
+  --brand-primary: var(--jot-primary);
 
   /* Sidebar */
   --sidebar-bg: #f2f1f0;
@@ -2490,4 +2490,310 @@ body {
 .chat-panel-send:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+/* ── Letter mail UI ── */
+.note-list-item.unread .note-title,
+.note-list-item.unread .note-subtitle-preview {
+  font-weight: 650;
+  color: var(--sidebar-text);
+}
+
+.note-count {
+  justify-content: space-between;
+}
+
+.account-chip {
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--jot-primary);
+  font-weight: 500;
+}
+
+.spin {
+  animation: letter-spin 0.8s linear infinite;
+}
+
+@keyframes letter-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.mail-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(253, 50, 0, 0.08), transparent),
+    linear-gradient(180deg, #fff 0%, #f7f6f5 100%);
+}
+
+.mail-empty-card {
+  text-align: center;
+  max-width: 360px;
+  padding: 24px;
+}
+
+.mail-empty-card h1 {
+  font-size: 36px;
+  letter-spacing: -0.04em;
+  font-weight: 650;
+  color: var(--jot-primary);
+  margin-bottom: 8px;
+}
+
+.mail-empty-card p {
+  color: var(--editor-text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+  user-select: text;
+}
+
+.mail-titlebar {
+  justify-content: flex-end;
+  padding: 0 16px;
+  border-bottom: 0.5px solid var(--toolbar-border);
+  background: var(--toolbar-bg);
+}
+
+.mail-titlebar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  justify-content: space-between;
+}
+
+.mail-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  color: var(--toolbar-icon);
+  font-size: 13px;
+  font-family: var(--font-system);
+  font-weight: 500;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.mail-action-btn:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--jot-primary);
+}
+
+.mail-action-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.mail-action-btn.ghost {
+  margin-left: auto;
+}
+
+.mail-banner {
+  padding: 8px 16px;
+  font-size: 12px;
+  user-select: text;
+}
+
+.mail-banner.error {
+  background: rgba(255, 59, 48, 0.08);
+  color: var(--danger);
+}
+
+.mail-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  color: var(--editor-text-secondary);
+  font-size: 13px;
+}
+
+.mail-reader {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.mail-headers {
+  padding: 20px 24px 16px;
+  border-bottom: 0.5px solid var(--toolbar-border);
+  flex-shrink: 0;
+}
+
+.mail-subject {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  margin-bottom: 12px;
+  user-select: text;
+}
+
+.mail-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--editor-text);
+  user-select: text;
+}
+
+.mail-meta > div {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 8px;
+}
+
+.mail-meta-label {
+  color: var(--editor-text-secondary);
+}
+
+.mail-iframe {
+  flex: 1;
+  width: 100%;
+  border: none;
+  background: white;
+  min-height: 0;
+}
+
+.compose-form {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 8px 0 0;
+}
+
+.compose-row {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 24px;
+  border-bottom: 0.5px solid var(--toolbar-border);
+  font-size: 13px;
+}
+
+.compose-row span {
+  color: var(--editor-text-secondary);
+}
+
+.compose-row input {
+  border: none;
+  outline: none;
+  font-size: 13px;
+  font-family: var(--font-system);
+  background: transparent;
+  color: var(--editor-text);
+  width: 100%;
+  user-select: text;
+}
+
+.compose-body {
+  flex: 1;
+  border: none;
+  outline: none;
+  resize: none;
+  padding: 16px 24px;
+  font-size: 14px;
+  line-height: 1.5;
+  font-family: var(--font-system);
+  color: var(--editor-text);
+  background: transparent;
+  user-select: text;
+}
+
+.compose-footer {
+  display: flex;
+  gap: 8px;
+  padding: 12px 24px 20px;
+  border-top: 0.5px solid var(--toolbar-border);
+}
+
+.compose-send,
+.settings-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--jot-primary);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--font-system);
+  cursor: pointer;
+}
+
+.compose-send:hover:not(:disabled),
+.settings-primary-btn:hover:not(:disabled) {
+  background: var(--jot-primary-hover);
+}
+
+.compose-send:disabled,
+.settings-primary-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.compose-cancel,
+.settings-secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 1px solid var(--toolbar-border);
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-family: var(--font-system);
+  cursor: pointer;
+  color: var(--editor-text);
+}
+
+.compose-cancel:hover,
+.settings-secondary-btn:hover {
+  background: rgba(0, 0, 0, 0.03);
+}
+
+.settings-code {
+  display: block;
+  margin: 0 0 16px;
+  padding: 8px 10px;
+  background: rgba(0, 0, 0, 0.04);
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  user-select: text;
+  word-break: break-all;
+}
+
+.settings-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.settings-connected {
+  font-size: 13px;
+  color: var(--editor-text);
+  user-select: text;
+}
+
+.settings-error {
+  color: var(--danger);
+  font-size: 12px;
+  margin: 8px 0;
+  user-select: text;
 }

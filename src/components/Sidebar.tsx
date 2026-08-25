@@ -1,20 +1,18 @@
-import { useState, useRef, useEffect, useCallback, lazy, Suspense, useMemo } from "react";
-import { Search, SquarePen, Pin, Settings as SettingsIcon, Upload } from "lucide-react";
+import { useMemo, useState, useRef, useCallback, lazy, Suspense } from "react";
+import { Search, SquarePen, Settings as SettingsIcon, RefreshCw } from "lucide-react";
 import { format, isToday, isYesterday, differenceInDays } from "date-fns";
-import { useNoteStore } from "../store/useNoteStore";
-import { useRecordingStore } from "../store/useRecordingStore";
-import type { Note } from "../lib/types";
+import { useMailStore } from "../store/useMailStore";
+import { useSettingsStore } from "../store/useSettingsStore";
+import { extractDisplayName } from "../lib/gmail/client";
+import type { MailMessage } from "../lib/types";
 
 const Settings = lazy(() => import("./Settings"));
-const ImportModal = lazy(() => import("./ImportModal"));
 
-/** Parse a timestamp string, handling both ISO (with Z) and bare UTC strings from SQLite. */
 function parseTimestamp(ts: string): Date {
   return new Date(ts.endsWith("Z") ? ts : ts + "Z");
 }
 
-/** Format a note's date for display in the sidebar. */
-function formatNoteDate(ts: string): string {
+function formatMessageDate(ts: string): string {
   const date = parseTimestamp(ts);
   if (isToday(date)) return format(date, "h:mm a");
   if (isYesterday(date)) return "Yesterday";
@@ -23,150 +21,81 @@ function formatNoteDate(ts: string): string {
   return format(date, "MMM d, yyyy");
 }
 
-interface NoteGroup {
+interface MessageGroup {
   label: string;
-  notes: Note[];
+  messages: MailMessage[];
 }
 
-/** Group notes into Apple Notes-style sections. */
-function groupNotes(notes: Note[]): NoteGroup[] {
-  const pinned: Note[] = [];
-  const today: Note[] = [];
-  const yesterday: Note[] = [];
-  const previous7: Note[] = [];
-  const previous30: Note[] = [];
-  const older: Note[] = [];
-
+function groupMessages(messages: MailMessage[]): MessageGroup[] {
+  const today: MailMessage[] = [];
+  const yesterday: MailMessage[] = [];
+  const previous7: MailMessage[] = [];
+  const previous30: MailMessage[] = [];
+  const older: MailMessage[] = [];
   const now = new Date();
 
-  for (const note of notes) {
-    if (note.is_pinned) {
-      pinned.push(note);
-      continue;
-    }
-    const date = parseTimestamp(note.updated_at);
+  for (const message of messages) {
+    const date = parseTimestamp(message.date);
     const days = differenceInDays(now, date);
-    if (isToday(date)) today.push(note);
-    else if (isYesterday(date)) yesterday.push(note);
-    else if (days < 7) previous7.push(note);
-    else if (days < 30) previous30.push(note);
-    else older.push(note);
+    if (isToday(date)) today.push(message);
+    else if (isYesterday(date)) yesterday.push(message);
+    else if (days < 7) previous7.push(message);
+    else if (days < 30) previous30.push(message);
+    else older.push(message);
   }
 
-  const groups: NoteGroup[] = [];
-  if (pinned.length) groups.push({ label: "Pinned", notes: pinned });
-  if (today.length) groups.push({ label: "Today", notes: today });
-  if (yesterday.length) groups.push({ label: "Yesterday", notes: yesterday });
-  if (previous7.length) groups.push({ label: "Previous 7 Days", notes: previous7 });
-  if (previous30.length) groups.push({ label: "Previous 30 Days", notes: previous30 });
-  if (older.length) groups.push({ label: "Older", notes: older });
+  const groups: MessageGroup[] = [];
+  if (today.length) groups.push({ label: "Today", messages: today });
+  if (yesterday.length) groups.push({ label: "Yesterday", messages: yesterday });
+  if (previous7.length) groups.push({ label: "Previous 7 Days", messages: previous7 });
+  if (previous30.length) groups.push({ label: "Previous 30 Days", messages: previous30 });
+  if (older.length) groups.push({ label: "Older", messages: older });
   return groups;
 }
 
-interface ContextMenuState {
-  noteId: number;
-  x: number;
-  y: number;
-}
-
 export default function Sidebar() {
-  const notes = useNoteStore((s) => s.notes);
-  const activeNoteId = useNoteStore((s) => s.activeNoteId);
-  const searchQuery = useNoteStore((s) => s.searchQuery);
-  const setSearchQuery = useNoteStore((s) => s.setSearchQuery);
-  const selectNote = useNoteStore((s) => s.selectNote);
-  const createNote = useNoteStore((s) => s.createNote);
-  const deleteNote = useNoteStore((s) => s.deleteNote);
-  const togglePin = useNoteStore((s) => s.togglePin);
-  const duplicateNote = useNoteStore((s) => s.duplicateNote);
+  const messages = useMailStore((s) => s.messages);
+  const activeMessageId = useMailStore((s) => s.activeMessageId);
+  const searchQuery = useMailStore((s) => s.searchQuery);
+  const setSearchQuery = useMailStore((s) => s.setSearchQuery);
+  const selectMessage = useMailStore((s) => s.selectMessage);
+  const openCompose = useMailStore((s) => s.openCompose);
+  const refreshInbox = useMailStore((s) => s.refreshInbox);
+  const isRefreshing = useMailStore((s) => s.isRefreshing);
+  const tokens = useSettingsStore((s) => s.tokens);
+  const isLoaded = useSettingsStore((s) => s.isLoaded);
 
-  const isRecording = useRecordingStore((s) => s.isRecording);
-
-  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [showSettings, setShowSettings] = useState(false);
-  const [showImport, setShowImport] = useState(false);
-  const [sidebarWidth, setSidebarWidth] = useState(260);
+  const [dismissedConnectPrompt, setDismissedConnectPrompt] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState(280);
   const isResizing = useRef(false);
-  const menuRef = useRef<HTMLDivElement>(null);
 
-  // Extract plain text from Tiptap JSON for full-text search
-  const extractPlainText = useCallback((json: string): string => {
-    try {
-      const parsed = JSON.parse(json);
-      let text = "";
-      function walk(node: Record<string, unknown>) {
-        if (node.text && typeof node.text === "string") {
-          text += node.text + " ";
-        }
-        if (Array.isArray(node.content)) {
-          for (const child of node.content) walk(child as Record<string, unknown>);
-        }
-      }
-      walk(parsed);
-      return text.trim();
-    } catch {
-      return "";
-    }
-  }, []);
+  const settingsOpen =
+    showSettings || (isLoaded && !tokens && !dismissedConnectPrompt);
 
-  // Filter notes based on search query (full-text search)
-  const filteredNotes = useMemo(
-    () =>
-      searchQuery.trim()
-        ? notes.filter((n) => {
-            const query = searchQuery.toLowerCase();
-            const plainText = extractPlainText(n.content).toLowerCase();
-            return (
-              (n.title || "").toLowerCase().includes(query) ||
-              (n.preview || "").toLowerCase().includes(query) ||
-              plainText.includes(query)
-            );
-          })
-        : notes,
-    [notes, searchQuery, extractPlainText]
-  );
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return messages;
+    return messages.filter(
+      (m) =>
+        m.subject.toLowerCase().includes(q) ||
+        m.from.toLowerCase().includes(q) ||
+        m.snippet.toLowerCase().includes(q) ||
+        m.to.toLowerCase().includes(q)
+    );
+  }, [messages, searchQuery]);
 
-  const groups = useMemo(() => groupNotes(filteredNotes), [filteredNotes]);
+  const groups = useMemo(() => groupMessages(filtered), [filtered]);
 
-  // Close context menu on outside click or Escape
-  const closeMenu = useCallback(() => setContextMenu(null), []);
-
-  useEffect(() => {
-    if (!contextMenu) return;
-
-    const handleClick = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        closeMenu();
-      }
-    };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeMenu();
-    };
-
-    document.addEventListener("mousedown", handleClick);
-    document.addEventListener("keydown", handleKey);
-    return () => {
-      document.removeEventListener("mousedown", handleClick);
-      document.removeEventListener("keydown", handleKey);
-    };
-  }, [contextMenu, closeMenu]);
-
-  const handleContextMenu = (e: React.MouseEvent, noteId: number) => {
-    e.preventDefault();
-    setContextMenu({ noteId, x: e.clientX, y: e.clientY });
-  };
-
-  // Sidebar resize
   const startResize = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
     isResizing.current = true;
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
 
-    const handleMouseMove = (e: MouseEvent) => {
+    const handleMouseMove = (ev: MouseEvent) => {
       if (!isResizing.current) return;
-      const newWidth = Math.min(Math.max(e.clientX, 200), 500);
-      setSidebarWidth(newWidth);
+      setSidebarWidth(Math.min(Math.max(ev.clientX, 200), 500));
     };
     const handleMouseUp = () => {
       isResizing.current = false;
@@ -179,39 +108,33 @@ export default function Sidebar() {
     document.addEventListener("mouseup", handleMouseUp);
   }, []);
 
-  const contextNote = contextMenu
-    ? notes.find((n) => n.id === contextMenu.noteId)
-    : null;
-
   return (
     <aside className="sidebar" style={{ width: sidebarWidth }}>
-      {/* Resize handle */}
       <div className="sidebar-resize-handle" onMouseDown={startResize} />
-      {/* Titlebar drag region with compose button */}
       <div
         className="titlebar sidebar-titlebar"
         data-tauri-drag-region
         style={{ paddingLeft: "var(--traffic-light-padding)" }}
       />
 
-      {/* Header with search and action buttons */}
       <div className="sidebar-header">
         <div className="sidebar-search-wrapper">
           <Search size={14} className="sidebar-search-icon" />
           <input
             className="sidebar-search"
             type="text"
-            placeholder="Search"
+            placeholder="Search inbox"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
         <button
           className="settings-btn"
-          onClick={() => setShowImport(true)}
-          title="Import Notes"
+          onClick={() => void refreshInbox()}
+          title="Refresh"
+          disabled={!tokens || isRefreshing}
         >
-          <Upload size={16} />
+          <RefreshCw size={16} className={isRefreshing ? "spin" : undefined} />
         </button>
         <button
           className="settings-btn"
@@ -222,112 +145,73 @@ export default function Sidebar() {
         </button>
         <button
           className="compose-btn"
-          onClick={createNote}
-          title="New Note (⌘N)"
+          onClick={openCompose}
+          title="Compose (⌘N)"
+          disabled={!tokens}
         >
           <SquarePen size={18} />
         </button>
       </div>
 
-      {/* Note count */}
       <div className="note-count">
-        {isRecording && <div className="recording-indicator" title="Recording in progress" />}
-        {filteredNotes.length} {filteredNotes.length === 1 ? "Note" : "Notes"}
+        {tokens?.email ? (
+          <span className="account-chip" title={tokens.email}>
+            {tokens.email}
+          </span>
+        ) : (
+          "Not connected"
+        )}
+        <span>
+          {filtered.length} {filtered.length === 1 ? "message" : "messages"}
+        </span>
       </div>
 
-      {/* Note list */}
       <div className="note-list">
         {groups.map((group) => (
           <div key={group.label} className="note-group">
             <div className="note-list-header">{group.label}</div>
-            {group.notes.map((note) => (
+            {group.messages.map((message) => (
               <div
-                key={note.id}
-                className={`note-list-item ${note.id === activeNoteId ? "selected" : ""}`}
-                onClick={() => selectNote(note.id)}
-                onContextMenu={(e) => handleContextMenu(e, note.id)}
+                key={message.id}
+                className={`note-list-item ${message.id === activeMessageId ? "selected" : ""} ${message.unread ? "unread" : ""}`}
+                onClick={() => void selectMessage(message.id)}
               >
                 <div className="note-title">
-                  {note.is_pinned ? <Pin size={12} className="pin-icon" /> : null}
-                  {note.title || "New Note"}
+                  {extractDisplayName(message.from) || message.from}
                 </div>
                 <div className="note-subtitle">
-                  <span className="note-date">
-                    {formatNoteDate(note.updated_at)}
-                  </span>
-                  <span className="note-subtitle-preview">
-                    {note.preview || "No additional text"}
-                  </span>
+                  <span className="note-date">{formatMessageDate(message.date)}</span>
+                  <span className="note-subtitle-preview">{message.subject}</span>
                 </div>
                 <div className="note-preview-line">
-                  {note.preview
-                    ? note.preview.slice((note.title || "").length).trim() ||
-                      "No additional text"
-                    : "No additional text"}
+                  {message.snippet || "No preview"}
                 </div>
               </div>
             ))}
           </div>
         ))}
 
-        {filteredNotes.length === 0 && (
+        {filtered.length === 0 && (
           <div style={{ padding: "20px 16px", textAlign: "center" }}>
             <span style={{ color: "var(--sidebar-text-secondary)", fontSize: 13 }}>
-              {searchQuery ? "No matching notes" : "No notes yet"}
+              {!tokens
+                ? "Connect Gmail in Settings"
+                : searchQuery
+                  ? "No matching messages"
+                  : "Inbox is empty"}
             </span>
           </div>
         )}
       </div>
 
-      {/* Context menu */}
-      {contextMenu && contextNote && (
-        <div
-          ref={menuRef}
-          className="context-menu"
-          style={{ top: contextMenu.y, left: contextMenu.x }}
-        >
-          <button
-            className="context-menu-item"
-            onClick={() => {
-              togglePin(contextMenu.noteId);
-              closeMenu();
-            }}
-          >
-            {contextNote.is_pinned ? "Unpin Note" : "Pin Note"}
-          </button>
-          <button
-            className="context-menu-item"
-            onClick={() => {
-              duplicateNote(contextMenu.noteId);
-              closeMenu();
-            }}
-          >
-            Duplicate Note
-          </button>
-          <div className="context-menu-separator" />
-          <button
-            className="context-menu-item danger"
-            onClick={() => {
-              deleteNote(contextMenu.noteId);
-              closeMenu();
-            }}
-          >
-            Delete Note
-          </button>
-        </div>
-      )}
-
-      {/* Settings modal */}
-      {showSettings && (
+      {settingsOpen && (
         <Suspense fallback={null}>
-          <Settings onClose={() => setShowSettings(false)} />
-        </Suspense>
-      )}
-
-      {/* Import modal */}
-      {showImport && (
-        <Suspense fallback={null}>
-          <ImportModal onClose={() => setShowImport(false)} />
+          <Settings
+            onClose={() => {
+              setShowSettings(false);
+              setDismissedConnectPrompt(true);
+            }}
+          />
         </Suspense>
       )}
     </aside>
