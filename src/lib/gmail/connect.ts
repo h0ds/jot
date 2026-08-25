@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-shell";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { isTauri } from "../platform";
 import {
   buildAuthUrl,
@@ -39,7 +39,7 @@ export async function connectGmail(): Promise<void> {
       const callbackPromise = invoke<string>("wait_oauth_callback", {
         port: OAUTH_PORT,
       });
-      await open(authUrl);
+      await openUrl(authUrl);
       const redirectUrl = await callbackPromise;
       const parsed = parseOAuthRedirect(redirectUrl);
       if (parsed.error) {
