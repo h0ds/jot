@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { X, Loader2, Link2, Unlink } from "lucide-react";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { useMailStore } from "../store/useMailStore";
-import { connectGmail } from "../lib/gmail/connect";
+import { completeFromRedirectUrl, connectGmail } from "../lib/gmail/connect";
 import { clearMessageCache } from "../lib/db";
 import { getLoopbackRedirectUri, getWebRedirectUri } from "../lib/gmail/oauth";
 import { isTauri } from "../lib/platform";
@@ -27,6 +27,8 @@ export default function Settings({ onClose }: SettingsProps) {
   const [draftSecret, setDraftSecret] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [redirectPaste, setRedirectPaste] = useState("");
+  const pendingPkce = useSettingsStore((s) => s.pendingPkce);
 
   const localClientId = draftId ?? clientId;
   const localClientSecret = draftSecret ?? clientSecret;
@@ -59,7 +61,32 @@ export default function Settings({ onClose }: SettingsProps) {
       await refreshInbox();
       onClose();
     } catch (e) {
-      setLocalError(e instanceof Error ? e.message : "Connect failed");
+      const message =
+        e instanceof Error && e.message
+          ? e.message
+          : typeof e === "string" && e.trim()
+            ? e
+            : "Connect failed. Quit Letter and try again; on Google's warning click Advanced → Go to Letter (unsafe).";
+      setLocalError(message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePasteRedirect = async () => {
+    setLocalError(null);
+    setBusy(true);
+    try {
+      await saveCredentials();
+      await completeFromRedirectUrl(redirectPaste);
+      await refreshInbox();
+      onClose();
+    } catch (e) {
+      const message =
+        e instanceof Error && e.message
+          ? e.message
+          : "Could not finish sign-in from that URL. Click Connect Gmail and try a new sign-in.";
+      setLocalError(message);
     } finally {
       setBusy(false);
     }
@@ -129,7 +156,9 @@ export default function Settings({ onClose }: SettingsProps) {
               />
               <p className="settings-hint">
                 Stored locally on this device. Required if your Google Cloud client
-                type includes a secret.
+                type includes a secret. If Google says the app isn&apos;t verified,
+                click Advanced, then Go to Letter (unsafe) — that screen is expected
+                while the app is in Testing.
               </p>
             </div>
 
@@ -160,7 +189,7 @@ export default function Settings({ onClose }: SettingsProps) {
                 >
                   {busy || isConnecting ? (
                     <>
-                      <Loader2 size={14} className="spin" /> Connecting…
+                      <Loader2 size={14} className="spin" /> Waiting for Google…
                     </>
                   ) : (
                     <>
@@ -169,6 +198,26 @@ export default function Settings({ onClose }: SettingsProps) {
                     </>
                   )}
                 </button>
+              )}
+              {pendingPkce && !tokens && (
+                <div className="settings-field">
+                  <label htmlFor="redirect-paste">Or paste the 127.0.0.1 redirect URL</label>
+                  <input
+                    id="redirect-paste"
+                    className="settings-input"
+                    value={redirectPaste}
+                    onChange={(e) => setRedirectPaste(e.target.value)}
+                    placeholder="http://127.0.0.1:42813/?code=..."
+                    spellCheck={false}
+                  />
+                  <button
+                    className="settings-secondary-btn"
+                    onClick={() => void handlePasteRedirect()}
+                    disabled={!redirectPaste.trim()}
+                  >
+                    Finish sign-in
+                  </button>
+                </div>
               )}
             </div>
           </section>

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { storageGet, storageSet, storageDelete } from "../lib/storage";
-import type { OAuthTokens } from "../lib/types";
+import type { OAuthTokens, PendingPkce } from "../lib/types";
 import {
   exchangeCode,
   fetchUserEmail,
@@ -18,6 +18,7 @@ interface SettingsStore {
   isLoaded: boolean;
   isConnecting: boolean;
   authError: string | null;
+  pendingPkce: PendingPkce | null;
 
   loadSettings: () => Promise<void>;
   setClientId: (id: string) => Promise<void>;
@@ -27,6 +28,7 @@ interface SettingsStore {
   setAuthError: (error: string | null) => void;
   disconnect: () => Promise<void>;
   getValidAccessToken: () => Promise<string | null>;
+  setPendingPkce: (pending: PendingPkce | null) => void;
   completeOAuth: (args: {
     code: string;
     codeVerifier: string;
@@ -41,6 +43,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   isLoaded: false,
   isConnecting: false,
   authError: null,
+  pendingPkce: null,
 
   loadSettings: async () => {
     try {
@@ -72,6 +75,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
 
   setConnecting: (value) => set({ isConnecting: value }),
   setAuthError: (error) => set({ authError: error }),
+  setPendingPkce: (pending) => set({ pendingPkce: pending }),
 
   disconnect: async () => {
     await storageDelete(KEY_TOKENS);
@@ -132,6 +136,6 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
       );
     }
     await get().setTokens(tokens);
-    set({ authError: null });
+    set({ authError: null, pendingPkce: null });
   },
 }));

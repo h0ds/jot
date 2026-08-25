@@ -1,5 +1,4 @@
 import { invoke } from "@tauri-apps/api/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { isTauri } from "../platform";
 import {
   buildAuthUrl,
@@ -13,8 +12,34 @@ import {
 } from "./oauth";
 import { useSettingsStore } from "../../store/useSettingsStore";
 
+function errorMessage(e: unknown, fallback: string): string {
+  if (e instanceof Error && e.message) return e.message;
+  if (typeof e === "string" && e.trim()) return e;
+  return fallback;
+}
+
+export async function completeFromRedirectUrl(redirectUrl: string): Promise<void> {
+  const pending = useSettingsStore.getState().pendingPkce;
+  if (!pending) {
+    throw new Error("No sign-in in progress. Click Connect Gmail and try again.");
+  }
+  const parsed = parseOAuthRedirect(redirectUrl.trim());
+  if (parsed.error) {
+    throw new Error(`Google authorization error: ${parsed.error}`);
+  }
+  if (!parsed.code) throw new Error("That URL is missing an authorization code.");
+  if (parsed.state !== pending.state) {
+    throw new Error("OAuth state mismatch. Click Connect Gmail to start a new sign-in.");
+  }
+  await useSettingsStore.getState().completeOAuth({
+    code: parsed.code,
+    codeVerifier: pending.codeVerifier,
+    redirectUri: pending.redirectUri,
+  });
+}
+
 export async function connectGmail(): Promise<void> {
-  const { clientId, setConnecting, setAuthError, completeOAuth } =
+  const { clientId, setConnecting, setAuthError, setPendingPkce, completeOAuth } =
     useSettingsStore.getState();
 
   if (!clientId.trim()) {
@@ -29,6 +54,7 @@ export async function connectGmail(): Promise<void> {
 
     if (isTauri()) {
       const redirectUri = getLoopbackRedirectUri();
+      setPendingPkce({ codeVerifier, state, redirectUri });
       const authUrl = buildAuthUrl({
         clientId,
         redirectUri,
@@ -36,11 +62,10 @@ export async function connectGmail(): Promise<void> {
         state,
       });
 
-      const callbackPromise = invoke<string>("wait_oauth_callback", {
+      const redirectUrl = await invoke<string>("wait_oauth_callback", {
         port: OAUTH_PORT,
+        authUrl,
       });
-      await openUrl(authUrl);
-      const redirectUrl = await callbackPromise;
       const parsed = parseOAuthRedirect(redirectUrl);
       if (parsed.error) {
         throw new Error(`Google authorization error: ${parsed.error}`);
@@ -56,6 +81,7 @@ export async function connectGmail(): Promise<void> {
     } else {
       const redirectUri = getWebRedirectUri();
       stashWebPkce(state, codeVerifier);
+      setPendingPkce({ codeVerifier, state, redirectUri });
       const authUrl = buildAuthUrl({
         clientId,
         redirectUri,
@@ -65,9 +91,9 @@ export async function connectGmail(): Promise<void> {
       window.location.assign(authUrl);
     }
   } catch (e) {
-    const message = e instanceof Error ? e.message : "Failed to connect Gmail";
+    const message = errorMessage(e, "Failed to connect Gmail");
     setAuthError(message);
-    throw e;
+    throw new Error(message);
   } finally {
     setConnecting(false);
   }
@@ -102,7 +128,7 @@ export async function maybeHandleWebOAuthRedirect(): Promise<boolean> {
       redirectUri: getWebRedirectUri(),
     });
   } catch (e) {
-    setAuthError(e instanceof Error ? e.message : "OAuth failed");
+    setAuthError(errorMessage(e, "OAuth failed"));
   }
   return true;
 }

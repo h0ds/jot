@@ -28,6 +28,12 @@ export interface OAuthTokens {
   email: string | null;
 }
 
+export interface PendingPkce {
+  codeVerifier: string;
+  state: string;
+  redirectUri: string;
+}
+
 export type ComposeMode =
   | { kind: "closed" }
   | { kind: "new" }

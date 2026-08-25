@@ -1,25 +1,87 @@
 use std::io::{Read, Write};
-use std::net::TcpListener;
-use std::time::Duration;
+use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
+use tauri::AppHandle;
+use tauri_plugin_opener::OpenerExt;
 
-/// Bind to 127.0.0.1:{port}, wait for a single Google OAuth redirect, return the full redirect URL.
+static CANCEL_LISTEN: AtomicBool = AtomicBool::new(false);
+
+fn release_previous_listener(port: u16) {
+    CANCEL_LISTEN.store(true, Ordering::SeqCst);
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let _ = TcpStream::connect_timeout(&addr, Duration::from_millis(200));
+    thread::sleep(Duration::from_millis(150));
+    CANCEL_LISTEN.store(false, Ordering::SeqCst);
+}
+
+fn bind_listener(port: u16) -> Result<TcpListener, String> {
+    let mut last_err = None;
+    for _ in 0..12 {
+        match TcpListener::bind(("127.0.0.1", port)) {
+            Ok(listener) => return Ok(listener),
+            Err(e) => {
+                last_err = Some(e);
+                let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+                let _ = TcpStream::connect_timeout(&addr, Duration::from_millis(200));
+                thread::sleep(Duration::from_millis(120));
+            }
+        }
+    }
+    Err(format!(
+        "Failed to bind OAuth listener on port {port}: {}. Close extra Letter windows and try Connect again.",
+        last_err.map(|e| e.to_string()).unwrap_or_else(|| "port in use".into())
+    ))
+}
+
+/// Bind the loopback port first, then open the Google auth URL, then wait for the redirect.
 #[tauri::command]
-pub async fn wait_oauth_callback(port: u16) -> Result<String, String> {
+pub async fn wait_oauth_callback(
+    app: AppHandle,
+    port: u16,
+    auth_url: String,
+) -> Result<String, String> {
+    let listener = tauri::async_runtime::spawn_blocking(move || {
+        release_previous_listener(port);
+        bind_listener(port)
+    })
+    .await
+    .map_err(|e| format!("OAuth bind task failed: {e}"))??;
+
+    listener
+        .set_nonblocking(true)
+        .map_err(|e| format!("Failed to configure OAuth listener: {e}"))?;
+
+    app.opener()
+        .open_url(&auth_url, None::<&str>)
+        .map_err(|e| format!("Failed to open browser: {e}"))?;
+
     tauri::async_runtime::spawn_blocking(move || {
-        let listener = TcpListener::bind(("127.0.0.1", port))
-            .map_err(|e| format!("Failed to bind OAuth listener on port {port}: {e}"))?;
-        listener
+        let deadline = Instant::now() + Duration::from_secs(300);
+        let (mut stream, _) = loop {
+            if CANCEL_LISTEN.load(Ordering::SeqCst) {
+                return Err("Sign-in cancelled because Connect was clicked again.".into());
+            }
+            match listener.accept() {
+                Ok(conn) => break conn,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    if Instant::now() >= deadline {
+                        return Err("OAuth callback timed out after 5 minutes".into());
+                    }
+                    thread::sleep(Duration::from_millis(50));
+                }
+                Err(e) => {
+                    return Err(format!("OAuth callback failed: {e}"));
+                }
+            }
+        };
+
+        stream
             .set_nonblocking(false)
-            .map_err(|e| format!("Failed to configure OAuth listener: {e}"))?;
-        listener
-            .set_read_timeout(Some(Duration::from_secs(300)))
-            .ok();
+            .map_err(|e| format!("Failed to configure OAuth stream: {e}"))?;
 
-        let (mut stream, _) = listener
-            .accept()
-            .map_err(|e| format!("OAuth callback timed out or failed: {e}"))?;
-
-        let mut buffer = [0u8; 4096];
+        let mut buffer = [0u8; 8192];
         let n = stream
             .read(&mut buffer)
             .map_err(|e| format!("Failed to read OAuth callback: {e}"))?;
@@ -42,7 +104,7 @@ pub async fn wait_oauth_callback(port: u16) -> Result<String, String> {
         }
 
         let body = if has_error {
-            "<html><body><h2>Authorization failed</h2><p>You can close this window.</p></body></html>"
+            "<html><body><h2>Authorization failed</h2><p>You can close this window and return to Letter.</p></body></html>"
         } else {
             "<html><body><h2>Connected to Gmail</h2><p>You can close this window and return to Letter.</p></body></html>"
         };
