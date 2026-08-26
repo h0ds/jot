@@ -1,200 +1,141 @@
 import { create } from "zustand";
-import { Store } from "@tauri-apps/plugin-store";
-import type { AIProvider } from "../lib/ai/types";
+import { storageGet, storageSet, storageDelete } from "../lib/storage";
+import type { OAuthTokens, PendingPkce } from "../lib/types";
+import {
+  exchangeCode,
+  fetchUserEmail,
+  refreshAccessToken,
+} from "../lib/gmail/oauth";
 
-// Settings store keys
-const AI_PROVIDER = "ai_provider";
-const OPENAI_API_KEY = "openai_api_key";
-const ANTHROPIC_API_KEY = "anthropic_api_key";
-const DEEPSEEK_API_KEY = "deepseek_api_key";
-const MOONSHOT_API_KEY = "moonshot_api_key";
-const WHISPER_MODEL = "whisper_model";
-const CAPTURE_SYSTEM_AUDIO = "capture_system_audio";
-const CAPTURE_MICROPHONE = "capture_microphone";
+const KEY_CLIENT_ID = "google_client_id";
+const KEY_CLIENT_SECRET = "google_client_secret";
+const KEY_TOKENS = "google_tokens";
 
 interface SettingsStore {
-  // AI Provider settings
-  aiProvider: AIProvider;
-  openaiApiKey: string;
-  anthropicApiKey: string;
-  deepseekApiKey: string;
-  moonshotApiKey: string;
-
-  // Whisper settings
-  whisperModel: "tiny" | "base" | "small";
-  captureSystemAudio: boolean;
-  captureMicrophone: boolean;
-
-  // Loading state
+  clientId: string;
+  clientSecret: string;
+  tokens: OAuthTokens | null;
   isLoaded: boolean;
+  isConnecting: boolean;
+  authError: string | null;
+  pendingPkce: PendingPkce | null;
 
-  // Actions
   loadSettings: () => Promise<void>;
-  setAIProvider: (provider: AIProvider) => Promise<void>;
-  setOpenaiApiKey: (key: string) => Promise<void>;
-  setAnthropicApiKey: (key: string) => Promise<void>;
-  setDeepseekApiKey: (key: string) => Promise<void>;
-  setMoonshotApiKey: (key: string) => Promise<void>;
-  setWhisperModel: (model: "tiny" | "base" | "small") => Promise<void>;
-  setCaptureSystemAudio: (enabled: boolean) => Promise<void>;
-  setCaptureMicrophone: (enabled: boolean) => Promise<void>;
-  
-  // Helper to get current API key
-  getCurrentApiKey: () => string;
-}
-
-// Initialize tauri-plugin-store
-let store: Store | null = null;
-
-async function getStore(): Promise<Store> {
-  if (!store) {
-    store = await Store.load("settings.json");
-  }
-  return store;
+  setClientId: (id: string) => Promise<void>;
+  setClientSecret: (secret: string) => Promise<void>;
+  setTokens: (tokens: OAuthTokens | null) => Promise<void>;
+  setConnecting: (value: boolean) => void;
+  setAuthError: (error: string | null) => void;
+  disconnect: () => Promise<void>;
+  getValidAccessToken: () => Promise<string | null>;
+  setPendingPkce: (pending: PendingPkce | null) => void;
+  completeOAuth: (args: {
+    code: string;
+    codeVerifier: string;
+    redirectUri: string;
+  }) => Promise<void>;
 }
 
 export const useSettingsStore = create<SettingsStore>((set, get) => ({
-  aiProvider: "openai",
-  openaiApiKey: "",
-  anthropicApiKey: "",
-  deepseekApiKey: "",
-  moonshotApiKey: "",
-  whisperModel: "tiny",
-  captureSystemAudio: true,
-  captureMicrophone: false,
+  clientId: "",
+  clientSecret: "",
+  tokens: null,
   isLoaded: false,
+  isConnecting: false,
+  authError: null,
+  pendingPkce: null,
 
   loadSettings: async () => {
     try {
-      const s = await getStore();
-
-      const aiProvider = (await s.get<AIProvider>(AI_PROVIDER)) || "openai";
-      const openaiApiKey = (await s.get<string>(OPENAI_API_KEY)) || "";
-      const anthropicApiKey = (await s.get<string>(ANTHROPIC_API_KEY)) || "";
-      const deepseekApiKey = (await s.get<string>(DEEPSEEK_API_KEY)) || "";
-      const moonshotApiKey = (await s.get<string>(MOONSHOT_API_KEY)) || "";
-      const whisperModel = (await s.get<string>(WHISPER_MODEL)) || "tiny";
-      const captureSystemAudio = (await s.get<boolean>(CAPTURE_SYSTEM_AUDIO)) ?? true;
-      const captureMicrophone = (await s.get<boolean>(CAPTURE_MICROPHONE)) ?? false;
-
-      set({
-        aiProvider,
-        openaiApiKey,
-        anthropicApiKey,
-        deepseekApiKey,
-        moonshotApiKey,
-        whisperModel: whisperModel as "tiny" | "base" | "small",
-        captureSystemAudio,
-        captureMicrophone,
-        isLoaded: true,
-      });
+      const clientId = (await storageGet<string>(KEY_CLIENT_ID)) || "";
+      const clientSecret = (await storageGet<string>(KEY_CLIENT_SECRET)) || "";
+      const tokens = (await storageGet<OAuthTokens>(KEY_TOKENS)) || null;
+      set({ clientId, clientSecret, tokens, isLoaded: true });
     } catch (e) {
       console.error("Failed to load settings:", e);
       set({ isLoaded: true });
     }
   },
 
-  setAIProvider: async (provider: AIProvider) => {
+  setClientId: async (id) => {
+    await storageSet(KEY_CLIENT_ID, id);
+    set({ clientId: id });
+  },
+
+  setClientSecret: async (secret) => {
+    await storageSet(KEY_CLIENT_SECRET, secret);
+    set({ clientSecret: secret });
+  },
+
+  setTokens: async (tokens) => {
+    if (tokens) await storageSet(KEY_TOKENS, tokens);
+    else await storageDelete(KEY_TOKENS);
+    set({ tokens });
+  },
+
+  setConnecting: (value) => set({ isConnecting: value }),
+  setAuthError: (error) => set({ authError: error }),
+  setPendingPkce: (pending) => set({ pendingPkce: pending }),
+
+  disconnect: async () => {
+    await storageDelete(KEY_TOKENS);
+    set({ tokens: null, authError: null });
+  },
+
+  getValidAccessToken: async () => {
+    const { tokens, clientId, clientSecret } = get();
+    if (!tokens) return null;
+
+    const skewMs = 60_000;
+    if (Date.now() < tokens.expiresAt - skewMs) {
+      return tokens.accessToken;
+    }
+
+    if (!tokens.refreshToken) return null;
+
     try {
-      const s = await getStore();
-      await s.set(AI_PROVIDER, provider);
-      await s.save();
-      set({ aiProvider: provider });
+      const refreshed = await refreshAccessToken({
+        clientId,
+        clientSecret,
+        refreshToken: tokens.refreshToken,
+      });
+      const next: OAuthTokens = {
+        accessToken: refreshed.access_token,
+        refreshToken: refreshed.refresh_token || tokens.refreshToken,
+        expiresAt: Date.now() + refreshed.expires_in * 1000,
+        email: tokens.email,
+      };
+      await get().setTokens(next);
+      return next.accessToken;
     } catch (e) {
-      console.error("Failed to save AI provider:", e);
+      console.error("Token refresh failed:", e);
+      await get().disconnect();
+      return null;
     }
   },
 
-  setOpenaiApiKey: async (key: string) => {
-    try {
-      const s = await getStore();
-      await s.set(OPENAI_API_KEY, key);
-      await s.save();
-      set({ openaiApiKey: key });
-    } catch (e) {
-      console.error("Failed to save OpenAI API key:", e);
+  completeOAuth: async ({ code, codeVerifier, redirectUri }) => {
+    const { clientId, clientSecret } = get();
+    const tokenRes = await exchangeCode({
+      clientId,
+      clientSecret,
+      code,
+      codeVerifier,
+      redirectUri,
+    });
+    const email = await fetchUserEmail(tokenRes.access_token).catch(() => "");
+    const tokens: OAuthTokens = {
+      accessToken: tokenRes.access_token,
+      refreshToken: tokenRes.refresh_token || get().tokens?.refreshToken || "",
+      expiresAt: Date.now() + tokenRes.expires_in * 1000,
+      email: email || null,
+    };
+    if (!tokens.refreshToken) {
+      throw new Error(
+        "No refresh token returned. Disconnect any prior grant and try again with prompt=consent."
+      );
     }
-  },
-
-  setAnthropicApiKey: async (key: string) => {
-    try {
-      const s = await getStore();
-      await s.set(ANTHROPIC_API_KEY, key);
-      await s.save();
-      set({ anthropicApiKey: key });
-    } catch (e) {
-      console.error("Failed to save Anthropic API key:", e);
-    }
-  },
-
-  setDeepseekApiKey: async (key: string) => {
-    try {
-      const s = await getStore();
-      await s.set(DEEPSEEK_API_KEY, key);
-      await s.save();
-      set({ deepseekApiKey: key });
-    } catch (e) {
-      console.error("Failed to save DeepSeek API key:", e);
-    }
-  },
-
-  setMoonshotApiKey: async (key: string) => {
-    try {
-      const s = await getStore();
-      await s.set(MOONSHOT_API_KEY, key);
-      await s.save();
-      set({ moonshotApiKey: key });
-    } catch (e) {
-      console.error("Failed to save Moonshot API key:", e);
-    }
-  },
-
-  setWhisperModel: async (model: "tiny" | "base" | "small") => {
-    try {
-      const s = await getStore();
-      await s.set(WHISPER_MODEL, model);
-      await s.save();
-      set({ whisperModel: model });
-    } catch (e) {
-      console.error("Failed to save Whisper model:", e);
-    }
-  },
-
-  setCaptureSystemAudio: async (enabled: boolean) => {
-    try {
-      const s = await getStore();
-      await s.set(CAPTURE_SYSTEM_AUDIO, enabled);
-      await s.save();
-      set({ captureSystemAudio: enabled });
-    } catch (e) {
-      console.error("Failed to save capture system audio:", e);
-    }
-  },
-
-  setCaptureMicrophone: async (enabled: boolean) => {
-    try {
-      const s = await getStore();
-      await s.set(CAPTURE_MICROPHONE, enabled);
-      await s.save();
-      set({ captureMicrophone: enabled });
-    } catch (e) {
-      console.error("Failed to save capture microphone:", e);
-    }
-  },
-
-  getCurrentApiKey: () => {
-    const state = get();
-    switch (state.aiProvider) {
-      case "openai":
-        return state.openaiApiKey;
-      case "anthropic":
-        return state.anthropicApiKey;
-      case "deepseek":
-        return state.deepseekApiKey;
-      case "moonshot":
-        return state.moonshotApiKey;
-      default:
-        return "";
-    }
+    await get().setTokens(tokens);
+    set({ authError: null, pendingPkce: null });
   },
 }));

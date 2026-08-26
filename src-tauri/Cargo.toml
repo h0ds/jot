@@ -1,23 +1,19 @@
 [package]
-name = "jot"
+name = "letter"
 version = "0.1.0"
-description = "An open-source AI meeting notepad"
+description = "A hyper-lightweight Gmail client"
 authors = ["you"]
 edition = "2021"
 
-[features]
-default = ["macos_15_0"]
-macos_15_0 = []
-
 [lib]
-name = "jot_lib"
+name = "letter_lib"
 crate-type = ["lib", "cdylib", "staticlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["protocol-asset", "macos-private-api"] }
+tauri = { version = "2", features = ["protocol-asset", "macos-private-api", "tray-icon"] }
 tauri-plugin-sql = { version = "2", features = ["sqlite"] }
 tauri-plugin-store = "2"
 tauri-plugin-fs = "2"
@@ -29,17 +25,7 @@ tauri-plugin-window-state = "2"
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-hound = "3.5"  # WAV file writing
-chrono = "0.4"  # Timestamps
-lazy_static = "1.4"  # Global state
-uuid = { version = "1", features = ["v4"] }  # UUID generation for temp files
-whisper-rs = "0.15"  # Whisper.cpp bindings for transcription
-reqwest = { version = "0.12", features = ["blocking", "stream"] }  # HTTP client for model download
-futures-util = "0.3"  # Stream utilities
-tokio = { version = "1", features = ["sync"] }  # Async runtime (already included by Tauri)
+socket2 = "0.5"
 
 [target."cfg(target_os = \"macos\")".dependencies]
 cocoa = "0.26"
-objc = "0.2"  # For Objective-C runtime (microphone permission)
-screencapturekit = { version = "1.5", features = ["macos_15_0"] }
-cpal = "0.15"  # Cross-platform audio (for microphone)

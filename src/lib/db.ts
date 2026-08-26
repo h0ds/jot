@@ -1,201 +1,282 @@
 import Database from "@tauri-apps/plugin-sql";
-import type { Note } from "./types";
+import { isTauri } from "./platform";
+import type { MailMessage } from "./types";
 
 let db: Database | null = null;
+const memoryCache = new Map<string, MailMessage>();
 
-async function getDb(): Promise<Database> {
+async function getDb(): Promise<Database | null> {
+  if (!isTauri()) return null;
   if (!db) {
-    db = await Database.load("sqlite:jot.db");
+    db = await Database.load("sqlite:letter.db");
   }
   return db;
 }
 
-/** Create the notes table if it doesn't exist. */
 export async function initSchema(): Promise<void> {
   const conn = await getDb();
+  if (!conn) return;
   await conn.execute(`
-    CREATE TABLE IF NOT EXISTS notes (
-      id          INTEGER PRIMARY KEY AUTOINCREMENT,
-      title       TEXT NOT NULL DEFAULT '',
-      content     TEXT NOT NULL DEFAULT '',
-      preview     TEXT NOT NULL DEFAULT '',
-      is_pinned   INTEGER NOT NULL DEFAULT 0,
-      audio_path  TEXT,
-      chat_history TEXT,
-      created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+    CREATE TABLE IF NOT EXISTS messages (
+      id          TEXT PRIMARY KEY,
+      thread_id   TEXT NOT NULL,
+      from_addr   TEXT NOT NULL DEFAULT '',
+      to_addr     TEXT NOT NULL DEFAULT '',
+      subject     TEXT NOT NULL DEFAULT '',
+      snippet     TEXT NOT NULL DEFAULT '',
+      date        TEXT NOT NULL DEFAULT '',
+      unread      INTEGER NOT NULL DEFAULT 0,
+      body_html   TEXT,
+      body_text   TEXT,
+      label_ids   TEXT NOT NULL DEFAULT '[]',
       updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
     )
   `);
-  // Migration: add is_pinned column if it doesn't exist (for existing DBs)
-  try {
-    await conn.execute("ALTER TABLE notes ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0");
-  } catch {
-    // Column already exists — ignore
-  }
-  // Migration: add audio_path column if it doesn't exist
-  try {
-    await conn.execute("ALTER TABLE notes ADD COLUMN audio_path TEXT");
-  } catch {
-    // Column already exists — ignore
-  }
-  // Migration: add chat_history column if it doesn't exist
-  try {
-    await conn.execute("ALTER TABLE notes ADD COLUMN chat_history TEXT");
-  } catch {
-    // Column already exists — ignore
-  }
-  
-  // Create chat_sessions table for storing multiple chat histories per note
   await conn.execute(`
-    CREATE TABLE IF NOT EXISTS chat_sessions (
-      id          INTEGER PRIMARY KEY AUTOINCREMENT,
-      note_id     INTEGER NOT NULL,
-      title       TEXT NOT NULL DEFAULT 'Untitled Chat',
-      messages    TEXT NOT NULL,
-      created_at  TEXT NOT NULL DEFAULT (datetime('now')),
-      FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE
+    CREATE INDEX IF NOT EXISTS idx_messages_date ON messages(date DESC)
+  `);
+  await conn.execute(`
+    CREATE TABLE IF NOT EXISTS sync_state (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      history_id TEXT
     )
   `);
 }
 
-/** Return all notes, pinned first, then most recently updated. */
-export async function getAllNotes(): Promise<Note[]> {
-  const conn = await getDb();
-  return conn.select<Note[]>(
-    "SELECT * FROM notes ORDER BY is_pinned DESC, updated_at DESC"
-  );
+function rowToMessage(row: {
+  id: string;
+  thread_id: string;
+  from_addr: string;
+  to_addr: string;
+  subject: string;
+  snippet: string;
+  date: string;
+  unread: number;
+  body_html: string | null;
+  body_text: string | null;
+  label_ids: string;
+}): MailMessage {
+  let labelIds: string[] = [];
+  try {
+    labelIds = JSON.parse(row.label_ids) as string[];
+  } catch {
+    labelIds = [];
+  }
+  return {
+    id: row.id,
+    threadId: row.thread_id,
+    from: row.from_addr,
+    to: row.to_addr,
+    subject: row.subject,
+    snippet: row.snippet,
+    date: row.date,
+    unread: row.unread === 1,
+    bodyHtml: row.body_html,
+    bodyText: row.body_text,
+    labelIds,
+    cc: "",
+    attachments: [],
+  };
 }
 
-/** Create a new blank note and return it. */
-export async function createNote(): Promise<Note> {
+export async function getCachedMessages(): Promise<MailMessage[]> {
   const conn = await getDb();
-  const now = new Date().toISOString();
-  const result = await conn.execute(
-    "INSERT INTO notes (title, content, preview, created_at, updated_at) VALUES ('', '', '', $1, $2)",
-    [now, now]
-  );
-  const id = result.lastInsertId;
-  const rows = await conn.select<Note[]>(
-    "SELECT * FROM notes WHERE id = $1",
-    [id]
-  );
-  return rows[0];
+  if (!conn) {
+    return Array.from(memoryCache.values()).sort(
+      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+    );
+  }
+  const rows = await conn.select<
+    {
+      id: string;
+      thread_id: string;
+      from_addr: string;
+      to_addr: string;
+      subject: string;
+      snippet: string;
+      date: string;
+      unread: number;
+      body_html: string | null;
+      body_text: string | null;
+      label_ids: string;
+    }[]
+  >("SELECT * FROM messages ORDER BY date DESC LIMIT 100");
+  return rows.map(rowToMessage);
 }
 
-/** Update a note's title, content, and preview. */
-export async function updateNote(
-  id: number,
-  title: string,
-  content: string,
-  preview: string
+export async function upsertMessages(messages: MailMessage[]): Promise<void> {
+  const conn = await getDb();
+  if (!conn) {
+    for (const m of messages) {
+      const existing = memoryCache.get(m.id);
+      memoryCache.set(m.id, {
+        ...m,
+        bodyHtml: m.bodyHtml ?? existing?.bodyHtml ?? null,
+        bodyText: m.bodyText ?? existing?.bodyText ?? null,
+        attachments: m.attachments.length
+          ? m.attachments
+          : (existing?.attachments ?? []),
+        cc: m.cc || existing?.cc || "",
+      });
+    }
+    return;
+  }
+
+  for (const m of messages) {
+    await conn.execute(
+      `INSERT INTO messages (id, thread_id, from_addr, to_addr, subject, snippet, date, unread, body_html, body_text, label_ids, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, datetime('now'))
+       ON CONFLICT(id) DO UPDATE SET
+         thread_id = excluded.thread_id,
+         from_addr = excluded.from_addr,
+         to_addr = excluded.to_addr,
+         subject = excluded.subject,
+         snippet = excluded.snippet,
+         date = excluded.date,
+         unread = excluded.unread,
+         body_html = COALESCE(excluded.body_html, messages.body_html),
+         body_text = COALESCE(excluded.body_text, messages.body_text),
+         label_ids = excluded.label_ids,
+         updated_at = datetime('now')`,
+      [
+        m.id,
+        m.threadId,
+        m.from,
+        m.to,
+        m.subject,
+        m.snippet,
+        m.date,
+        m.unread ? 1 : 0,
+        m.bodyHtml,
+        m.bodyText,
+        JSON.stringify(m.labelIds),
+      ]
+    );
+  }
+}
+
+export async function updateCachedBody(
+  id: string,
+  bodyHtml: string | null,
+  bodyText: string | null
 ): Promise<void> {
   const conn = await getDb();
-  const now = new Date().toISOString();
+  if (!conn) {
+    const existing = memoryCache.get(id);
+    if (existing) {
+      memoryCache.set(id, { ...existing, bodyHtml, bodyText });
+    }
+    return;
+  }
   await conn.execute(
-    `UPDATE notes
-       SET title = $1, content = $2, preview = $3, updated_at = $4
-     WHERE id = $5`,
-    [title, content, preview, now, id]
+    `UPDATE messages SET body_html = $1, body_text = $2, updated_at = datetime('now') WHERE id = $3`,
+    [bodyHtml, bodyText, id]
   );
 }
 
-/** Update a note's audio path. */
-export async function updateNoteAudio(
-  id: number,
-  audioPath: string | null
-): Promise<void> {
+export async function markCachedRead(id: string): Promise<void> {
   const conn = await getDb();
+  if (!conn) {
+    const existing = memoryCache.get(id);
+    if (existing) memoryCache.set(id, { ...existing, unread: false });
+    return;
+  }
+  await conn.execute(`UPDATE messages SET unread = 0 WHERE id = $1`, [id]);
+}
+
+export async function markCachedUnread(id: string): Promise<void> {
+  const conn = await getDb();
+  if (!conn) {
+    const existing = memoryCache.get(id);
+    if (existing) memoryCache.set(id, { ...existing, unread: true });
+    return;
+  }
+  await conn.execute(`UPDATE messages SET unread = 1 WHERE id = $1`, [id]);
+}
+
+export async function deleteCachedMessage(id: string): Promise<void> {
+  memoryCache.delete(id);
+  const conn = await getDb();
+  if (!conn) return;
+  await conn.execute("DELETE FROM messages WHERE id = $1", [id]);
+}
+
+export async function pruneCachedMessages(keepIds: string[]): Promise<void> {
+  const keep = new Set(keepIds);
+  for (const id of [...memoryCache.keys()]) {
+    if (!keep.has(id)) memoryCache.delete(id);
+  }
+  const conn = await getDb();
+  if (!conn) return;
+  if (keepIds.length === 0) {
+    await conn.execute("DELETE FROM messages");
+    return;
+  }
+  const placeholders = keepIds.map((_, i) => `$${i + 1}`).join(",");
   await conn.execute(
-    `UPDATE notes SET audio_path = $1 WHERE id = $2`,
-    [audioPath, id]
+    `DELETE FROM messages WHERE id NOT IN (${placeholders})`,
+    keepIds
   );
 }
 
-/** Update a note's chat history. */
-export async function updateNoteChatHistory(
-  id: number,
-  chatHistory: string | null
-): Promise<void> {
+export async function markCachedThreadRead(threadId: string): Promise<void> {
+  for (const [id, existing] of memoryCache) {
+    if (existing.threadId === threadId) {
+      memoryCache.set(id, { ...existing, unread: false });
+    }
+  }
   const conn = await getDb();
+  if (!conn) return;
+  await conn.execute(`UPDATE messages SET unread = 0 WHERE thread_id = $1`, [
+    threadId,
+  ]);
+}
+
+export async function markCachedThreadUnread(threadId: string): Promise<void> {
+  for (const [id, existing] of memoryCache) {
+    if (existing.threadId === threadId) {
+      memoryCache.set(id, { ...existing, unread: true });
+    }
+  }
+  const conn = await getDb();
+  if (!conn) return;
+  await conn.execute(`UPDATE messages SET unread = 1 WHERE thread_id = $1`, [
+    threadId,
+  ]);
+}
+
+export async function deleteCachedThread(threadId: string): Promise<void> {
+  for (const [id, existing] of [...memoryCache.entries()]) {
+    if (existing.threadId === threadId) memoryCache.delete(id);
+  }
+  const conn = await getDb();
+  if (!conn) return;
+  await conn.execute("DELETE FROM messages WHERE thread_id = $1", [threadId]);
+}
+
+export async function getHistoryId(): Promise<string | null> {
+  const conn = await getDb();
+  if (!conn) return null;
+  const rows = await conn.select<{ history_id: string | null }[]>(
+    "SELECT history_id FROM sync_state WHERE id = 1"
+  );
+  return rows[0]?.history_id ?? null;
+}
+
+export async function setHistoryId(historyId: string): Promise<void> {
+  const conn = await getDb();
+  if (!conn) return;
   await conn.execute(
-    `UPDATE notes SET chat_history = $1 WHERE id = $2`,
-    [chatHistory, id]
+    `INSERT INTO sync_state (id, history_id) VALUES (1, $1)
+     ON CONFLICT(id) DO UPDATE SET history_id = excluded.history_id`,
+    [historyId]
   );
 }
 
-/** Permanently delete a note. */
-export async function deleteNote(id: number): Promise<void> {
+export async function clearMessageCache(): Promise<void> {
+  memoryCache.clear();
   const conn = await getDb();
-  await conn.execute("DELETE FROM notes WHERE id = $1", [id]);
-}
-
-/** Toggle a note's pinned state. Returns the new is_pinned value. */
-export async function togglePin(id: number): Promise<number> {
-  const conn = await getDb();
-  await conn.execute(
-    "UPDATE notes SET is_pinned = CASE WHEN is_pinned = 1 THEN 0 ELSE 1 END WHERE id = $1",
-    [id]
-  );
-  const rows = await conn.select<{ is_pinned: number }[]>(
-    "SELECT is_pinned FROM notes WHERE id = $1",
-    [id]
-  );
-  return rows[0].is_pinned;
-}
-
-/** Chat session interface */
-export interface ChatSession {
-  id: number;
-  note_id: number;
-  title: string;
-  messages: string;
-  created_at: string;
-}
-
-/** Save a new chat session */
-export async function saveChatSession(
-  noteId: number,
-  title: string,
-  messages: string
-): Promise<number> {
-  const conn = await getDb();
-  const result = await conn.execute(
-    `INSERT INTO chat_sessions (note_id, title, messages) VALUES ($1, $2, $3)`,
-    [noteId, title, messages]
-  );
-  return result.lastInsertId ?? 0;
-}
-
-/** Get all chat sessions for a note */
-export async function getChatSessions(noteId: number): Promise<ChatSession[]> {
-  const conn = await getDb();
-  const rows = await conn.select<ChatSession[]>(
-    `SELECT * FROM chat_sessions WHERE note_id = $1 ORDER BY created_at DESC`,
-    [noteId]
-  );
-  return rows;
-}
-
-/** Delete a chat session */
-export async function deleteChatSession(id: number): Promise<void> {
-  const conn = await getDb();
-  await conn.execute("DELETE FROM chat_sessions WHERE id = $1", [id]);
-}
-
-
-/** Duplicate a note. Returns the new note. */
-export async function duplicateNote(id: number): Promise<Note> {
-  const conn = await getDb();
-  const now = new Date().toISOString();
-  const result = await conn.execute(
-    `INSERT INTO notes (title, content, preview, is_pinned, created_at, updated_at)
-     SELECT title, content, preview, 0, $1, $2 FROM notes WHERE id = $3`,
-    [now, now, id]
-  );
-  const newId = result.lastInsertId;
-  const rows = await conn.select<Note[]>(
-    "SELECT * FROM notes WHERE id = $1",
-    [newId]
-  );
-  return rows[0];
+  if (!conn) return;
+  await conn.execute("DELETE FROM messages");
+  await conn.execute("DELETE FROM sync_state");
 }

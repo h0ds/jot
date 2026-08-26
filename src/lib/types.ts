@@ -1,11 +1,51 @@
-export interface Note {
-  id: number;
-  title: string;
-  content: string; // Tiptap JSON stored as string
-  preview: string; // plain-text preview for sidebar
-  is_pinned: number; // 0 or 1
-  audio_path: string | null; // Path to recording file (if kept)
-  chat_history: string | null; // JSON array of chat messages
-  created_at: string;
-  updated_at: string;
+export interface MailAttachment {
+  id: string;
+  filename: string;
+  mimeType: string;
+  size: number;
 }
+
+export interface MailMessage {
+  id: string;
+  threadId: string;
+  from: string;
+  to: string;
+  cc: string;
+  subject: string;
+  snippet: string;
+  date: string;
+  unread: boolean;
+  bodyHtml: string | null;
+  bodyText: string | null;
+  labelIds: string[];
+  attachments: MailAttachment[];
+}
+
+export interface ComposeDraft {
+  to: string;
+  subject: string;
+  body: string;
+  threadId: string | null;
+  inReplyTo: string | null;
+  references: string | null;
+}
+
+export interface OAuthTokens {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number;
+  email: string | null;
+}
+
+export interface PendingPkce {
+  codeVerifier: string;
+  state: string;
+  redirectUri: string;
+}
+
+export type ComposeMode =
+  | { kind: "closed" }
+  | { kind: "new"; to?: string; subject?: string; body?: string }
+  | { kind: "reply"; messageId: string }
+  | { kind: "replyAll"; messageId: string }
+  | { kind: "forward"; messageId: string };
