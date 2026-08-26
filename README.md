@@ -1,13 +1,13 @@
-# Letter
+# Jot
 
-A hyper-lightweight Gmail client built on Jot’s Notes-style desktop shell (Tauri + React).
+A hyper-lightweight Gmail client in a Notes-style desktop shell (Tauri + React).
 
 ## Features
 
 - Connect one Gmail account via Google OAuth (PKCE)
-- Inbox list with search, unread emphasis, and date groups
-- Sandboxed HTML email reader
-- Compose and reply
+- Inbox list with unread emphasis, date groups, and system-tray unread count
+- Sandboxed HTML reader, attachments, compose / reply / reply-all / forward
+- Background fetch every minute with desktop notifications for new unread mail
 - Local SQLite cache for snappy list loads
 - Tokens stored locally with `tauri-plugin-store`
 
@@ -62,8 +62,14 @@ In Settings, paste your Client ID (and Client Secret if your client has one), th
 
 ## Shortcuts
 
-- `Cmd/Ctrl+N` — compose
-- `Cmd/Ctrl+R` — refresh inbox
+Press `?` in the app for the full list. Common ones:
+
+- `Ctrl+N` — compose
+- `Ctrl+R` — refresh inbox
+- `/` — search (Enter searches Gmail)
+- `R` / `A` / `F` — reply / reply all / forward
+- `E` — archive
+- `J` / `K` — next / previous
 
 ## License
 

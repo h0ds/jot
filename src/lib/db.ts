@@ -35,6 +35,12 @@ export async function initSchema(): Promise<void> {
   await conn.execute(`
     CREATE INDEX IF NOT EXISTS idx_messages_date ON messages(date DESC)
   `);
+  await conn.execute(`
+    CREATE TABLE IF NOT EXISTS sync_state (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      history_id TEXT
+    )
+  `);
 }
 
 function rowToMessage(row: {
@@ -68,6 +74,8 @@ function rowToMessage(row: {
     bodyHtml: row.body_html,
     bodyText: row.body_text,
     labelIds,
+    cc: "",
+    attachments: [],
   };
 }
 
@@ -105,6 +113,10 @@ export async function upsertMessages(messages: MailMessage[]): Promise<void> {
         ...m,
         bodyHtml: m.bodyHtml ?? existing?.bodyHtml ?? null,
         bodyText: m.bodyText ?? existing?.bodyText ?? null,
+        attachments: m.attachments.length
+          ? m.attachments
+          : (existing?.attachments ?? []),
+        cc: m.cc || existing?.cc || "",
       });
     }
     return;
@@ -172,9 +184,99 @@ export async function markCachedRead(id: string): Promise<void> {
   await conn.execute(`UPDATE messages SET unread = 0 WHERE id = $1`, [id]);
 }
 
+export async function markCachedUnread(id: string): Promise<void> {
+  const conn = await getDb();
+  if (!conn) {
+    const existing = memoryCache.get(id);
+    if (existing) memoryCache.set(id, { ...existing, unread: true });
+    return;
+  }
+  await conn.execute(`UPDATE messages SET unread = 1 WHERE id = $1`, [id]);
+}
+
+export async function deleteCachedMessage(id: string): Promise<void> {
+  memoryCache.delete(id);
+  const conn = await getDb();
+  if (!conn) return;
+  await conn.execute("DELETE FROM messages WHERE id = $1", [id]);
+}
+
+export async function pruneCachedMessages(keepIds: string[]): Promise<void> {
+  const keep = new Set(keepIds);
+  for (const id of [...memoryCache.keys()]) {
+    if (!keep.has(id)) memoryCache.delete(id);
+  }
+  const conn = await getDb();
+  if (!conn) return;
+  if (keepIds.length === 0) {
+    await conn.execute("DELETE FROM messages");
+    return;
+  }
+  const placeholders = keepIds.map((_, i) => `$${i + 1}`).join(",");
+  await conn.execute(
+    `DELETE FROM messages WHERE id NOT IN (${placeholders})`,
+    keepIds
+  );
+}
+
+export async function markCachedThreadRead(threadId: string): Promise<void> {
+  for (const [id, existing] of memoryCache) {
+    if (existing.threadId === threadId) {
+      memoryCache.set(id, { ...existing, unread: false });
+    }
+  }
+  const conn = await getDb();
+  if (!conn) return;
+  await conn.execute(`UPDATE messages SET unread = 0 WHERE thread_id = $1`, [
+    threadId,
+  ]);
+}
+
+export async function markCachedThreadUnread(threadId: string): Promise<void> {
+  for (const [id, existing] of memoryCache) {
+    if (existing.threadId === threadId) {
+      memoryCache.set(id, { ...existing, unread: true });
+    }
+  }
+  const conn = await getDb();
+  if (!conn) return;
+  await conn.execute(`UPDATE messages SET unread = 1 WHERE thread_id = $1`, [
+    threadId,
+  ]);
+}
+
+export async function deleteCachedThread(threadId: string): Promise<void> {
+  for (const [id, existing] of [...memoryCache.entries()]) {
+    if (existing.threadId === threadId) memoryCache.delete(id);
+  }
+  const conn = await getDb();
+  if (!conn) return;
+  await conn.execute("DELETE FROM messages WHERE thread_id = $1", [threadId]);
+}
+
+export async function getHistoryId(): Promise<string | null> {
+  const conn = await getDb();
+  if (!conn) return null;
+  const rows = await conn.select<{ history_id: string | null }[]>(
+    "SELECT history_id FROM sync_state WHERE id = 1"
+  );
+  return rows[0]?.history_id ?? null;
+}
+
+export async function setHistoryId(historyId: string): Promise<void> {
+  const conn = await getDb();
+  if (!conn) return;
+  await conn.execute(
+    `INSERT INTO sync_state (id, history_id) VALUES (1, $1)
+     ON CONFLICT(id) DO UPDATE SET history_id = excluded.history_id`,
+    [historyId]
+  );
+}
+
 export async function clearMessageCache(): Promise<void> {
   memoryCache.clear();
   const conn = await getDb();
   if (!conn) return;
   await conn.execute("DELETE FROM messages");
+  await conn.execute("DELETE FROM sync_state");
 }

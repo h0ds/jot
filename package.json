@@ -1,5 +1,5 @@
 {
-  "name": "letter",
+  "name": "jot",
   "private": true,
   "version": "0.1.0",
   "description": "A hyper-lightweight Gmail client",

@@ -66,7 +66,7 @@ export default function Settings({ onClose }: SettingsProps) {
           ? e.message
           : typeof e === "string" && e.trim()
             ? e
-            : "Connect failed. Quit Letter and try again; on Google's warning click Advanced → Go to Letter (unsafe).";
+            : "Connect failed. Quit Jot and try again; on Google's warning click Advanced, then the unsafe continue link.";
       setLocalError(message);
     } finally {
       setBusy(false);
@@ -97,11 +97,7 @@ export default function Settings({ onClose }: SettingsProps) {
     try {
       await disconnect();
       await clearMessageCache();
-      useMailStore.setState({
-        messages: [],
-        activeMessageId: null,
-        activeMessage: null,
-      });
+      useMailStore.getState().resetInbox();
     } finally {
       setBusy(false);
     }
@@ -157,8 +153,9 @@ export default function Settings({ onClose }: SettingsProps) {
               <p className="settings-hint">
                 Stored locally on this device. Required if your Google Cloud client
                 type includes a secret. If Google says the app isn&apos;t verified,
-                click Advanced, then Go to Letter (unsafe) — that screen is expected
-                while the app is in Testing.
+                click Advanced, then the unsafe continue link — Google shows that
+                while the app is in Testing. If you rename the OAuth client to Jot,
+                that name is what Google displays.
               </p>
             </div>
 
@@ -225,8 +222,10 @@ export default function Settings({ onClose }: SettingsProps) {
           <section className="settings-section">
             <h3>About</h3>
             <p className="settings-description">
-              Letter is a lightweight Gmail client forked from Jot&apos;s Notes-style
-              shell. Mail stays in your Google account; tokens are stored locally.
+              Jot is a lightweight Gmail client. Mail stays in your Google
+              account; tokens are stored locally. Closing the window hides Jot in
+              the system tray — use Quit from the tray menu to exit. Inbox checks
+              every minute and notifies on new unread mail. Press ? for shortcuts.
             </p>
           </section>
         </div>

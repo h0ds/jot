@@ -4,6 +4,7 @@ export function encodeRawMessage(args: {
   from: string;
   subject: string;
   body: string;
+  cc?: string | null;
   inReplyTo?: string | null;
   references?: string | null;
 }): string {
@@ -15,6 +16,9 @@ export function encodeRawMessage(args: {
     'Content-Type: text/plain; charset="UTF-8"',
     "Content-Transfer-Encoding: 7bit",
   ];
+  if (args.cc?.trim()) {
+    lines.splice(2, 0, `Cc: ${args.cc.trim()}`);
+  }
   if (args.inReplyTo) {
     lines.push(`In-Reply-To: ${args.inReplyTo}`);
   }

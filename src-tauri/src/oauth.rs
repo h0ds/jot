@@ -161,9 +161,9 @@ pub async fn wait_oauth_callback(
                     }
 
                     let body = if has_error {
-                        "<html><body><h2>Authorization failed</h2><p>You can close this window and return to Letter.</p></body></html>"
+                        "<html><body><h2>Authorization failed</h2><p>You can close this window and return to Jot.</p></body></html>"
                     } else {
-                        "<html><body><h2>Connected to Gmail</h2><p>You can close this window and return to Letter.</p></body></html>"
+                        "<html><body><h2>Connected to Gmail</h2><p>You can close this window and return to Jot.</p></body></html>"
                     };
                     let response = format!(
                         "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",

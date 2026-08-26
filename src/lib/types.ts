@@ -1,8 +1,16 @@
+export interface MailAttachment {
+  id: string;
+  filename: string;
+  mimeType: string;
+  size: number;
+}
+
 export interface MailMessage {
   id: string;
   threadId: string;
   from: string;
   to: string;
+  cc: string;
   subject: string;
   snippet: string;
   date: string;
@@ -10,6 +18,7 @@ export interface MailMessage {
   bodyHtml: string | null;
   bodyText: string | null;
   labelIds: string[];
+  attachments: MailAttachment[];
 }
 
 export interface ComposeDraft {
@@ -36,5 +45,7 @@ export interface PendingPkce {
 
 export type ComposeMode =
   | { kind: "closed" }
-  | { kind: "new" }
-  | { kind: "reply"; messageId: string };
+  | { kind: "new"; to?: string; subject?: string; body?: string }
+  | { kind: "reply"; messageId: string }
+  | { kind: "replyAll"; messageId: string }
+  | { kind: "forward"; messageId: string };
